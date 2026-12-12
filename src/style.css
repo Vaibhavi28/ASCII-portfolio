@@ -22,3 +22,29 @@ body {
   background: var(--bg);
   color: var(--grey-high);
 }
+
+/* Full-screen ASCII backdrop. Decoration only, sits behind the content.
+   It starts hidden and fades in once the first frame is drawn. */
+.ascii-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  /* Percent of the viewport, not 100vw/100vh, so it never adds a
+     horizontal scrollbar and follows the visible viewport on phones. */
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+
+.ascii-canvas.is-ready {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ascii-canvas {
+    transition: none;
+  }
+}
