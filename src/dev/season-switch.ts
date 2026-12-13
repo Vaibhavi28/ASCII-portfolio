@@ -11,7 +11,6 @@
 //                            docs/reference/campsite_<season>.html?t=12
 
 import './season-switch.css';
-import { campsiteStatus, type Wind } from '../scene/campsite';
 import {
   SEASON_NAMES,
   SEASONS,
@@ -40,13 +39,7 @@ export interface TimerPhase {
 
 export interface SeasonSwitch {
   // Call after each frame to refresh the readout.
-  onFrame(
-    t: number,
-    season: SeasonSettings,
-    wind: Readonly<Wind>,
-    value: number,
-    phase: Readonly<TimerPhase>,
-  ): void;
+  onFrame(value: number, phase: Readonly<TimerPhase>): void;
 }
 
 // URL values are untrusted: only an exact season name is accepted.
@@ -93,8 +86,6 @@ export function mountSeasonSwitch(host: SeasonSwitchHost): SeasonSwitch {
 
   const readout = document.createElement('div');
   readout.className = 'dev-season-switch__status';
-  const status = document.createElement('div');
-  status.className = 'dev-season-switch__status';
 
   function show(pressed: number): void {
     buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === pressed)));
@@ -161,22 +152,16 @@ export function mountSeasonSwitch(host: SeasonSwitchHost): SeasonSwitch {
     else timer();
   });
 
-  panel.append(row, readout, status);
+  panel.append(row, readout);
   document.body.append(panel);
 
   const fromUrl = readSeason(params);
   if (fromUrl) force(fromUrl, true);
   else show(0);
 
-  let lastStatus = '';
   let lastReadout = '';
   return {
-    onFrame(t, season, wind, value, phase) {
-      const text = campsiteStatus(t, season, wind);
-      if (text !== lastStatus) {
-        lastStatus = text;
-        status.textContent = text;
-      }
+    onFrame(value, phase) {
       const where = describe(value, phase, forcedName !== null);
       if (where !== lastReadout) {
         lastReadout = where;

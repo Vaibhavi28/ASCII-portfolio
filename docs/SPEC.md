@@ -65,7 +65,7 @@ A one-page portfolio with a full-screen night campsite drawn live in coloured bl
 - **Look:** chunky block characters (`█ ▓ ▒ ▀ ▄ ▌ ▐`) on a grid designed at 120 by 44 cells that grows to fill the screen, with a small colour ramp for each part of the scene. Dark and realistic for night time, not bright or saturated. No neon green anywhere.
 - **Scene:** an original night campsite. A tent on the right, a bonfire in the middle that lights up the grass and tent, mountains and a pine treeline behind, and a starry sky. Not a copy of any existing artwork.
 - **Wind:** one shared wind value that gusts slowly. It bends the flames, carries embers, smoke and particles, sways the grass and pines, and flutters the tent flap. Its overall speed is one constant, `WIND_SPEED`, in `src/scene/seasons.ts`. Next to it are speed limits for flying things (petals, leaves, snow, embers), so they stay calm and easy to follow in every season: at most about 2.5 cells per second sideways and 2.5 rows per second falling, and the windiest season's at most 1.5 times any other's.
-- **Content:** intro, experience, projects, education and contact.
+- **Content:** intro with About Me, projects (with my SIGCITE '26 publication next to BinExplain), experience, skills, education and certifications, and contact.
 - **Status line:** a small line in the bottom corner that changes with the season, like `~/campsite  winter night  wind 9.9kn  aurora 1.15  embers 40`. Summer shows the Milky Way and autumn shows the moon in place of the aurora.
 
 | Season | Sky | Ground and trees | Moving details |
@@ -130,28 +130,29 @@ Targets: A+ on securityheaders.com and Mozilla Observatory, and zero CSP errors 
 
 - **Build tool:** Vite with plain TypeScript. No React; the page is simple and speed matters more.
 - **Rendering:** a plain 2D canvas drawing a character grid. No Three.js or any 3D library. The Three.js engine from the first Phase 1 is removed.
-- **Fonts:** JetBrains Mono for the status line and headings, IBM Plex Sans for body text, both self-hosted as woff2.
-- **Content:** one file, `src/content.ts`, holding every section's text, so I can edit my resume without touching layout code.
+- **Fonts:** JetBrains Mono for the status line, nav and headings, IBM Plex Sans for body text, both self-hosted as woff2 in `public/fonts/` with their OFL licences. Plex uses IBM's own Latin-1 files; JetBrains Mono is trimmed to Latin characters (about 30 KB per weight). Weights: Plex 400 and 600, JetBrains Mono 400 and 700.
+- **Content:** one file, `src/content.ts`, holding every section's text, so I can edit my resume without touching layout code. A small Vite plugin (`build/render-content.ts`) turns it into static HTML at build time, escaping all text and allowing only `https:`, `mailto:` and in-page links.
 - **Hosting:** Cloudflare Pages, deployed from the GitHub repo.
 - **Dev environment:** GitHub Codespaces with a `.devcontainer` (Node LTS).
 
 ## Colors
 
-The interface (text, panels, links, status line) stays grey and cyan, with one accent per season. The scene has its own colour ramps, kept in `src/scene/seasons.ts`, with the approved values taken from the reference files.
+The interface (text, panels, links) stays grey and cyan, with one accent per season. The scene has its own colour ramps, kept in `src/scene/seasons.ts`, with the approved values taken from the reference files.
 
 | Name | Value | Use |
 | --- | --- | --- |
 | Page background | #0b0c0e | page behind the panels |
 | Night sky | #03050b | canvas background |
-| Grey low | rgb(60, 64, 70) | dim text |
+| Grey low | rgb(60, 64, 70) | borders and dividers (too dark for text) |
+| Grey mid | rgb(160, 166, 172) | dates and secondary text |
 | Grey high | rgb(222, 226, 230) | body text |
-| Cyan | rgb(120, 210, 230) | links, status line |
+| Cyan | rgb(120, 210, 230) | links |
 | Spring accent | rgb(236, 170, 192) | panel labels in spring |
 | Summer accent | rgb(255, 226, 122) | panel labels in summer |
-| Autumn accent | rgb(214, 120, 70) | panel labels in autumn |
+| Autumn accent | rgb(229, 140, 88) | panel labels in autumn |
 | Winter accent | rgb(236, 242, 248) | panel labels in winter |
 
-The current season's accent tints the panel path labels and the status line.
+The current season's accent tints the panel path labels and the status line. Every text colour, including every step of every accent blend, must reach WCAG AA (4.5:1) on a panel over the brightest colour the scene can show, at full brightness. The autumn accent was lightened from rgb(214, 120, 70) in Phase 4 to pass this.
 
 ## How the scene engine works
 
@@ -223,32 +224,23 @@ Done when: each season, shown alone, matches its reference file on a laptop and 
 
 Done when: the scene starts on the right season for the date, moves through all four seasons and back to the start (including winter into spring) with smooth blends and no jumps, and pauses while the tab is hidden.
 
-### Phase 3.5: click ripple
-
-One small interaction on the campsite. It works on the grid cells, drawn on top of the scene, so it never changes the scene layers.
-
-- Clicking the backdrop sends a ring out from the click point, like a drop in a pond.
-- Cells the ring passes over brighten, then fade back over about a second. The ring takes the current season's accent colour.
-- At most 3 ripples at once on desktop, 2 on phones.
-- Clicks on links, buttons and content panels are ignored, so reading and navigating never trigger it.
-- With reduced motion on, ripples are off.
-- Code lives in `src/fx/ripple.ts`.
-
-Done when: ripples spread smoothly from the click point in every season, and clicking text or links never starts one.
-
 ### Phase 4: content layout
 
-- Sections, each at least one screen tall. They are not tied to seasons; the season follows its own timer whatever the visitor is reading:
-  1. **Intro:** my name and one line about me over the bright, full scene.
-  2. **Experience:** CCSO red team, IA role, IST 564 course reviewer.
-  3. **Projects:** BinExplain first, then SpecterGrid and RAGnark.
-  4. **Education and contact:** Penn State MS, University of Mumbai B.Tech, GitHub link.
-- Each section sits in a dark panel (about 82% opacity) with a terminal-style label like `~/projects`. Panels alternate left and right on desktop.
-- The scene dims to about 45% brightness once the visitor scrolls past the intro, so text stays easy to read. Dim the whole canvas with CSS opacity, not by darkening scene colours, so dark details don't disappear.
-- Add the status line in the bottom-left corner.
-- Top navigation with links to each section.
+- All text lives in `src/content.ts` and is turned into static HTML at build time, so it works with JavaScript off.
+- Sections, each at least one screen tall, in this order. They are not tied to seasons; the season follows its own timer whatever the visitor is reading:
+  1. **Intro:** my name, title, city and About Me (two paragraphs), over the bright, full scene.
+  2. **Projects:** BinExplain first, with the SIGCITE '26 publication shown right next to it, then BinExplain CLI, RAGnark and PhishGame.
+  3. **Experience:** newest first: CCSO red team, Maharashtra Cyber Police, Deepcytes Cyber Labs, V4WEB Cybersecurity.
+  4. **Skills:** grouped (offensive security, AI security, reverse engineering, build, tools).
+  5. **Education and certifications:** Penn State MS, University of Mumbai B.Tech, then certifications.
+  6. **Contact:** email, GitHub, LinkedIn, binexplain.com and the city. No phone number or street address.
+- Each section sits in a dark panel (about 82% opacity) with a terminal-style label like `~/projects` in the season's accent. Panels alternate left and right on desktop.
+- The scene dims to about 45% brightness once the visitor scrolls past the intro (when less than a third of the screen still shows it), and brightens again back at the top, so text stays easy to read. Dim the whole canvas with CSS opacity, not by darkening scene colours, so dark details don't disappear. The script only toggles a class.
+- Add the status line in the bottom-left corner, in the season's accent. Decoration only (hidden from screen readers), and hidden on narrow screens where it would cover text.
+- Top navigation with links to each section, matching the section order.
+- Self-host the fonts (see Tech stack).
 
-Done when: every panel passes a WCAG AA contrast check and the content reads fine with the canvas removed.
+Done when: every panel passes a WCAG AA contrast check over every season and blend, and the content reads fine with the canvas removed.
 
 ### Phase 5: phones, accessibility, fallbacks
 

@@ -14,6 +14,7 @@ import {
   LANDSCAPE_FIT,
   PORTRAIT_FIT,
   ROWS,
+  campsiteStatus,
   drawCampsite,
   type Motion,
   type Wind,
@@ -27,6 +28,7 @@ import {
   splitSeason,
   type SeasonPair,
 } from './seasons/value';
+import { dimSceneAfterIntro } from './ui/dim-scene';
 import type { SeasonSwitch } from './dev/season-switch';
 
 const NIGHT_SKY = hexToColor('#03050b');
@@ -35,6 +37,9 @@ const LAYOUT_OPTIONS = { cellAspect: 1.7, maxCols: 400, maxRows: 220 };
 const BLEND_EDGE = 0.001;
 // Longest time step for easing, so a paused tab resumes smoothly.
 const MAX_STEP = 0.1;
+// Seconds between status line updates. Its numbers drift slowly, so twice a
+// second is plenty and keeps page work low.
+const STATUS_INTERVAL = 0.5;
 
 function seasonAt(index: number): SeasonSettings {
   return SEASONS[SEASON_NAMES[index % SEASON_COUNT] ?? 'spring'];
@@ -54,6 +59,16 @@ function startBackdrop(): void {
     return;
   }
   const painter: Painter = created;
+  dimSceneAfterIntro(canvas);
+
+  // Bottom-left status line. Decoration only (screen readers skip it); the
+  // text is set with textContent and only when it changes.
+  const statusLine = document.createElement('div');
+  statusLine.className = 'status-line';
+  statusLine.setAttribute('aria-hidden', 'true');
+  document.body.append(statusLine);
+  let statusText = '';
+  let statusAt = -Infinity;
 
   // Phones get a lower frame rate (and fewer particles in Phase 5).
   const isPhone = window.matchMedia('(pointer: coarse)').matches;
@@ -125,7 +140,17 @@ function startBackdrop(): void {
       document.documentElement.style.setProperty('--accent', toCss(accent));
     }
 
-    devSwitch?.onFrame(t, k < 0.5 ? a : b, wind, seasonValue, clock.phase());
+    // Time can also run backwards here (a fixed dev time), so check both ways.
+    if (Math.abs(t - statusAt) >= STATUS_INTERVAL || dt === 0) {
+      statusAt = t;
+      const text = campsiteStatus(t, k < 0.5 ? a : b, wind);
+      if (text !== statusText) {
+        statusText = text;
+        statusLine.textContent = text;
+      }
+    }
+
+    devSwitch?.onFrame(seasonValue, clock.phase());
   }
 
   // Fits the scene to the canvas: wide screens fit the whole scene, tall

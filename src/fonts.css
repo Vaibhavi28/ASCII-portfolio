@@ -1,0 +1,37 @@
+/* Self-hosted fonts, served from our own origin (public/fonts).
+   IBM Plex Sans: IBM's own Latin-1 files, unchanged.
+   JetBrains Mono: official files trimmed to Latin characters.
+   Licences (SIL Open Font License 1.1) sit next to the files.
+   font-display: swap shows text in a fallback font straight away. */
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/IBMPlexSans-Regular-Latin1.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/IBMPlexSans-SemiBold-Latin1.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/JetBrainsMono-Regular-Latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/JetBrainsMono-Bold-Latin.woff2') format('woff2');
+}

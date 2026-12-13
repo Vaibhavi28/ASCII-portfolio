@@ -1,13 +1,22 @@
 /* Base page styles. Colors come from the palette in docs/SPEC.md. */
 
+@import './fonts.css';
+
 :root {
   --bg: #0b0c0e;
   --grey-low: rgb(60, 64, 70);
+  --grey-mid: rgb(160, 166, 172);
   --grey-high: rgb(222, 226, 230);
   --cyan: rgb(120, 210, 230);
   /* Current season's accent. main.ts updates it as the season blends;
      this is spring's, used before the script runs. */
   --accent: rgb(236, 170, 192);
+  /* Content panels: about 82% opaque so the scene shows faintly behind. */
+  --panel: rgba(11, 12, 14, 0.82);
+  --nav-height: 3rem;
+
+  --sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
 
   color-scheme: dark;
 }
@@ -18,16 +27,68 @@
   box-sizing: border-box;
 }
 
+html {
+  /* Section links land below the fixed nav bar. */
+  scroll-padding-top: calc(var(--nav-height) + 0.75rem);
+  scroll-behavior: smooth;
+}
+
 html,
 body {
   margin: 0;
   min-height: 100%;
-  background: var(--bg);
   color: var(--grey-high);
 }
 
+/* The page colour lives on html only. body must stay transparent: the
+   canvas sits at z-index -1, which paints below an opaque body background,
+   so a body background would hide the whole scene. */
+html {
+  background: var(--bg);
+}
+
+body {
+  background: transparent;
+}
+
+body {
+  font-family: var(--sans);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+a {
+  color: var(--cyan);
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- ASCII backdrop ---------- */
+
 /* Full-screen ASCII backdrop. Decoration only, sits behind the content.
-   It starts hidden and fades in once the first frame is drawn. */
+   It starts hidden and fades in once the first frame is drawn. Once the
+   visitor scrolls past the intro it dims with opacity only, so the scene's
+   own colors (and its dark details) are never changed. */
 .ascii-canvas {
   position: fixed;
   inset: 0;
@@ -40,14 +101,269 @@ body {
   pointer-events: none;
   background: #03050b;
   opacity: 0;
-  transition: opacity 0.8s ease;
+  transition: opacity 1.2s ease;
 }
 
 .ascii-canvas.is-ready {
   opacity: 1;
 }
 
+.ascii-canvas.is-ready.is-dim {
+  opacity: 0.45;
+}
+
+/* ---------- top navigation ---------- */
+
+.site-header {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 5;
+  background: rgba(11, 12, 14, 0.9);
+  border-bottom: 1px solid var(--grey-low);
+}
+
+.site-nav {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  max-width: 80rem;
+  min-height: var(--nav-height);
+  margin: 0 auto;
+  padding: 0 1.25rem;
+  font-family: var(--mono);
+  font-size: 0.875rem;
+}
+
+.site-nav__home {
+  flex: none;
+  color: var(--grey-high);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.site-nav__links {
+  display: flex;
+  gap: 1.25rem;
+  margin: 0 0 0 auto;
+  padding: 0;
+  /* On narrow screens the links scroll sideways instead of wrapping. */
+  overflow-x: auto;
+  white-space: nowrap;
+  list-style: none;
+}
+
+.site-nav__links a {
+  display: inline-block;
+  padding: 0.5rem 0;
+}
+
+/* ---------- sections and panels ---------- */
+
+.section {
+  display: flex;
+  align-items: center;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: calc(var(--nav-height) + 2rem) 1rem 3rem;
+}
+
+.panel {
+  width: 100%;
+  max-width: 42rem;
+  padding: 1.5rem 1.25rem;
+  background: var(--panel);
+  border: 1px solid var(--grey-low);
+}
+
+/* Desktop: panels alternate left and right. */
+@media (min-width: 900px) {
+  .section {
+    padding-right: 6vw;
+    padding-left: 6vw;
+  }
+
+  .section:nth-child(even) {
+    justify-content: flex-end;
+  }
+
+  .panel {
+    padding: 2rem 2.25rem;
+  }
+}
+
+.panel__label {
+  margin: 0 0 1.25rem;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--mono);
+  line-height: 1.25;
+}
+
+.intro__name {
+  margin: 0 0 0.5rem;
+  color: var(--grey-high);
+  font-size: clamp(1.75rem, 5vw, 2.75rem);
+  font-weight: 700;
+}
+
+.intro__title {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 1.05rem;
+}
+
+.subheading {
+  margin: 2rem 0 0.75rem;
+  color: var(--grey-high);
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.meta,
+.meta-inline,
+.stack,
+.entry__note {
+  color: var(--grey-mid);
+}
+
+.meta {
+  margin: 0.15rem 0 0;
+  font-size: 0.925rem;
+}
+
+.entry + .entry {
+  margin-top: 2rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--grey-low);
+}
+
+.entry__title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.entry__note {
+  font-family: var(--sans);
+  font-size: 0.925rem;
+  font-weight: 400;
+}
+
+.entry__org {
+  margin: 0.25rem 0 0;
+  font-weight: 600;
+}
+
+.stack {
+  margin: 0.35rem 0 0;
+  font-family: var(--mono);
+  font-size: 0.825rem;
+}
+
+.points {
+  margin: 0.75rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.points li + li {
+  margin-top: 0.4rem;
+}
+
+.publication {
+  margin-top: 1.25rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--grey-low);
+  border-left: 3px solid var(--accent);
+}
+
+.publication__label {
+  margin: 0 0 0.35rem;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.publication__citation {
+  margin: 0;
+  font-size: 0.925rem;
+}
+
+.skills {
+  margin: 0;
+}
+
+.skills dt {
+  margin-top: 1.25rem;
+  font-family: var(--mono);
+  font-weight: 700;
+}
+
+.skills dt:first-child {
+  margin-top: 0;
+}
+
+.skills dd {
+  margin: 0.25rem 0 0;
+}
+
+.contact {
+  margin: 0;
+  padding: 0;
+  font-family: var(--mono);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.contact li + li {
+  margin-top: 0.6rem;
+}
+
+/* ---------- status line ---------- */
+
+/* Bottom-left line that follows the season. Created by main.ts, so it never
+   shows without JavaScript. Hidden on narrow screens, where it would sit
+   over the text. */
+.status-line {
+  position: fixed;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  z-index: 4;
+  padding: 0.25rem 0.6rem;
+  background: var(--panel);
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.status-line:empty {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  .status-line {
+    display: none;
+  }
+}
+
+/* ---------- reduced motion ---------- */
+
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   .ascii-canvas {
     transition: none;
   }

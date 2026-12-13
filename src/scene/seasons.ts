@@ -132,7 +132,7 @@ export const AUTUMN: SeasonSettings = {
   fireStrength: 1.05,
   windStrength: 1.9,
   pineMinX: 35,
-  accent: hexToColor('#d67846'),
+  accent: hexToColor('#e58c58'),
 };
 
 export const WINTER: SeasonSettings = {
