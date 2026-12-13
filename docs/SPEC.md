@@ -60,13 +60,22 @@ Full spec: docs/SPEC.md. Read it, including the Security section, before any wor
 
 ## What we are building
 
-A one-page portfolio with a full-screen lakeside scene drawn live in ASCII characters. The scene is fixed behind the page. As the visitor scrolls, the season changes from spring to summer to autumn to winter, and my resume sections slide over the scene in dark, readable panels.
+A one-page portfolio with a full-screen night campsite drawn live in coloured block characters: a tent, a crackling bonfire, mountains, pines and a night sky. The scene is fixed behind the page. As the visitor scrolls, it moves through four night seasons (spring, summer, autumn, winter), and my resume sections slide over it in dark, readable panels.
 
-- **Look:** grey and cyan characters on near-black. No neon green anywhere.
-- **Scene:** an original lakeside with a tree, a rope swing, a lake with moving ripples and hills on the far shore. Not a copy of any existing artwork.
-- **Seasons:** spring (pink petals), summer (cyan sparkles, full teal leaves), autumn (rust leaves falling), winter (bare tree, white ground, frozen lake, snow).
+- **Look:** chunky block characters (`█ ▓ ▒ ▀ ▄ ▌ ▐`) on a fixed grid of about 120 by 44 cells, with a small colour ramp for each part of the scene. Dark and realistic for night time, not bright or saturated. No neon green anywhere.
+- **Scene:** an original night campsite. A tent on the right, a bonfire in the middle that lights up the grass and tent, mountains and a pine treeline behind, and a starry sky. Not a copy of any existing artwork.
+- **Wind:** one shared wind value that gusts slowly. It bends the flames, carries embers, smoke and particles, sways the grass and pines, and flutters the tent flap.
 - **Content:** intro, experience, projects, education and contact.
-- **Vibe extras:** a small status line in the bottom corner, like `lakeside.ascii  season autumn  leaves 132  swing +3.5°`.
+- **Status line:** a small line in the bottom corner that changes with the season, like `~/campsite  winter night  wind 9.9kn  aurora 1.15  embers 40`. Autumn has no aurora, so it shows the moon instead.
+
+| Season | Sky | Ground and trees | Moving details |
+| --- | --- | --- | --- |
+| Spring | Pink and violet aurora, crescent moon | Green meadow, blossom tree left of the fire | Petals on the wind, a few fireflies |
+| Summer | Milky Way band, faint teal aurora, the odd shooting star | Tall dark green grass, full pines | Many gold fireflies, a gentle fire |
+| Autumn | Small pale gold moon with surface detail and a soft glow, thin clouds, no aurora | Dark rust trees lit on the side facing the fire, dry brown ground, thin low fog | A few small dark leaves that glow only near the fire, fire leaning hard in the wind |
+| Winter | Strongest teal aurora, dense stars | Dark blue-grey snow with drifts, a thin snow line on the mountain ridges, subtle snow on the pines and tent edges | Snowfall with depth: far flakes dim and slow, near flakes bigger and faster |
+
+The tent, the fire and the layout are identical in every season, so the change on scroll is smooth.
 
 ## Rules for the build
 
@@ -86,7 +95,7 @@ The site is static, so there is no server code, form or database to attack. The 
 | --- | --- | --- |
 | Account takeover (GitHub, Cloudflare, registrar) | Passkey or hardware-key 2FA, recovery codes offline, registrar lock, DNSSEC | Before Phase 0; domain parts in Phase 7 |
 | Force push or deleted main branch | Ruleset on main blocking force pushes and deletion | Before Phase 0 |
-| Poisoned or vulnerable npm package | Few dependencies (Three.js at runtime; Vite, TypeScript, ESLint, Prettier for building), exact versions, committed lockfile, npm ci, npm audit every phase, Dependabot | Phase 0 onward |
+| Poisoned or vulnerable npm package | Few dependencies (no runtime packages; Vite, TypeScript, ESLint, Prettier for building), exact versions, committed lockfile, npm ci, npm audit every phase, Dependabot | Phase 0 onward |
 | Leaked secret | The site needs no secrets: Cloudflare Pages builds it through its Git integration, so no API tokens live in the repo; secret scanning with push protection; .gitignore covers .env files | Phase 0 onward |
 | XSS from our own code | No HTML-string APIs, ESLint rules that ban them, textContent only, allowlist checks on localStorage values | Every phase |
 | Injected or third-party script | CSP allows only our own files, no inline scripts, every asset self-hosted | Phase 7 |
@@ -120,43 +129,47 @@ Targets: A+ on securityheaders.com and Mozilla Observatory, and zero CSP errors 
 ## Tech stack
 
 - **Build tool:** Vite with plain TypeScript. No React; the page is simple and speed matters more.
-- **3D:** Three.js from npm, version pinned exactly.
-- **Fonts:** JetBrains Mono for the ASCII and headings, IBM Plex Sans for body text, both self-hosted as woff2.
+- **Rendering:** a plain 2D canvas drawing a character grid. No Three.js or any 3D library. The Three.js engine from the first Phase 1 is removed.
+- **Fonts:** JetBrains Mono for the status line and headings, IBM Plex Sans for body text, both self-hosted as woff2.
 - **Content:** one file, `src/content.ts`, holding every section's text, so I can edit my resume without touching layout code.
 - **Hosting:** Cloudflare Pages, deployed from the GitHub repo.
 - **Dev environment:** GitHub Codespaces with a `.devcontainer` (Node LTS).
 
 ## Colors
 
+The interface (text, panels, links, status line) stays grey and cyan, with one accent per season. The scene has its own colour ramps, kept in `src/scene/seasons.ts`, with the approved values taken from the reference files.
+
 | Name | Value | Use |
 | --- | --- | --- |
-| Background | #0b0c0e | page and canvas |
-| Grey low | rgb(60, 64, 70) | dim characters |
-| Grey high | rgb(222, 226, 230) | bright characters, body text |
-| Cyan | rgb(120, 210, 230) | water, links, summer leaves |
-| Spring accent | rgb(236, 170, 192) | petals and blossoms |
-| Autumn accent | rgb(214, 120, 70) | falling leaves |
-| Winter accent | rgb(236, 242, 248) | snow |
+| Page background | #0b0c0e | page behind the panels |
+| Night sky | #03050b | canvas background |
+| Grey low | rgb(60, 64, 70) | dim text |
+| Grey high | rgb(222, 226, 230) | body text |
+| Cyan | rgb(120, 210, 230) | links, status line |
+| Spring accent | rgb(236, 170, 192) | panel labels in spring |
+| Summer accent | rgb(255, 226, 122) | panel labels in summer |
+| Autumn accent | rgb(214, 120, 70) | panel labels in autumn |
+| Winter accent | rgb(236, 242, 248) | panel labels in winter |
 
-Each season adds only its one accent on top of grey and cyan. The current season's accent also tints the panel path labels and the status line.
+The current season's accent tints the panel path labels and the status line.
 
-## How the ASCII effect works
+## How the scene engine works
 
-Think of it like looking at the 3D scene through a screen door made of letters.
+Think of it as a mosaic: the screen is a fixed grid of tiles, and every frame the code decides each tile's character and colour.
 
-1. Render the Three.js scene to a small hidden image, about 2 pixels per character cell.
-2. Read those pixels back.
-3. For each character cell, average its pixels to get brightness and color.
-4. Pick a character by brightness from the ramp `  .:-=+*#%@ ` (darker means a lighter character).
-5. Pick the color: low-saturation pixels map to the grey ramp, cool pixels map to cyan, warm pixels map to the current season accent.
-6. Draw the characters onto a full-screen 2D canvas.
+1. The grid is 120 columns by 44 rows. Each cell holds a character, a foreground colour and a background colour.
+2. Each frame, the scene layers paint into the grid from back to front: sky, aurora or moon, mountains, trees, ground, tent, firelight, fire, embers, smoke, then weather particles.
+3. Each layer picks colours from small colour ramps (3 to 6 hex colours blended by a 0 to 1 value) and uses value noise for natural texture and movement.
+4. Light is added by blending. Firelight, moon glow and aurora mix cells toward their colour based on distance; they never paint over shapes.
+5. The painter draws the grid on a canvas. Full and half blocks become filled rectangles, shade blocks become see-through rectangles, and other characters are drawn as text. A character placed on top of a block keeps that block's colour as its background.
+6. The cell size is picked to fit the screen, and the canvas is sized for high-DPI screens.
 
 Performance rules:
 
-- Group characters by color (round colors into about 16 buckets) and draw each bucket in one pass, so the canvas changes color 16 times a frame instead of thousands.
-- Cap the frame rate at 25 fps on desktop and 12 fps on phones.
+- Cap the frame rate at 20 fps on desktop and 12 fps on phones.
 - Pause everything when the tab is hidden.
-- Use bigger characters on phones (about 9px) so there are fewer cells to draw.
+- No new arrays or objects inside the frame loop; reuse them.
+- Everything comes from a fixed seed, so the scene looks the same on every load.
 
 ## Phases
 
@@ -171,69 +184,48 @@ Performance rules:
 
 Done when: `npm run dev` shows a blank dark page in the Codespace preview; `npm run lint`, `npm run build` and `npm audit` all pass with zero issues; the code is pushed and CodeQL is turned on.
 
-### Phase 1: ASCII engine
+### Phase 1: grid engine (replaces the Three.js engine)
 
-- Build `src/ascii/renderer.ts` that takes any Three.js scene and camera and draws it as ASCII onto a canvas.
-- Settings: character size, sample size, character ramp, palette, frame rate cap.
-- Handle window resize and high-DPI screens.
-- Test with a spinning cube.
+- Remove `three` and `@types/three`, and delete `src/ascii/` and any scene files from the old 3D approach.
+- Build `src/engine/`:
+  - `color.ts`: hex to RGB, colour ramps, colour mixing
+  - `noise.ts`: hash, value noise, fbm and a seeded random function
+  - `grid.ts`: the cell arrays and a `set` function that keeps a block's colour as the background when a character lands on it
+  - `painter.ts`: draws the grid on a canvas, with block characters as rectangles, high-DPI sizing and fitting the screen
+  - `loop.ts`: frame rate cap, pause when hidden, elapsed time
+- Test it with a simple pattern: a gradient, a moving block and a few characters on top of blocks.
 
-Done when: a spinning cube shows as grey and cyan ASCII at a smooth frame rate, and resizing the window does not stretch or blur it.
+Done when: the test pattern looks crisp on a laptop and a phone, the built bundle contains no Three.js, and lint, build and audit all pass.
 
-### Phase 2: lakeside scene
+### Phase 2: campsite scene
 
-- Build `src/scene/lakeside.ts` with simple low-poly shapes: far hills, lake, near ground, tree trunk and branches, a leafy canopy made of a few rough spheres, and a rope swing hanging from a branch.
-- The swing rocks gently back and forth.
-- Lake ripples drift and flicker.
-- The camera sways slightly so the scene feels alive.
+- Port the scene from the reference files (`docs/reference/campsite_*.html`) into `src/scene/campsite.ts`, as clean typed code with one function per layer.
+- Put every season's settings in `src/scene/seasons.ts`: palettes, moon, aurora strength, Milky Way, clouds, fog, blossom tree, autumn trees, snow, particle type, firefly count, fire strength and wind strength.
+- Add a dev-only switch that shows one season at a time, and make each one match its reference file closely.
+- The reference files are approved designs, not code to copy as is. They use inline scripts, which the CSP forbids.
 
-Done when: the scene is clearly a tree, a swing and a lake when drawn in ASCII, on both a laptop and a phone screen.
+Done when: each season, shown alone, matches its reference file on a laptop and a phone, with the fire, wind, particles and aurora all moving.
 
-### Phase 3: seasons
+### Phase 3: seasons on scroll
 
-- Put every season's settings in one table in `src/scene/seasons.ts`: canopy color and size, ground color, lake color, particle type, particle color and accent color.
-- Turn scroll position into a season value from 0 (spring) to 3 (winter), and blend smoothly between neighbors.
-- Particles: spring petals drift down slowly, summer sparkles float and twinkle, autumn leaves fall faster and swirl, winter snow falls straight and slow.
-- Winter: the canopy shrinks away to bare branches, the ground turns white and the lake turns pale.
+- Turn the scroll position into a season value from 0 (spring) to 3 (winter).
+- Blend neighbouring seasons: work out both and mix each cell's colours by the blend amount. Particles fade out and in.
+- The status line text and the accent colour follow the current season.
 
-Done when: scrolling slowly from top to bottom shows all four seasons with no sudden jumps, and scrolling back up reverses it.
+Done when: scrolling slowly shows all four seasons with smooth changes and no jumps, and scrolling back up reverses it.
 
-### Phase 3.5: animal mode and click ripple
+### Phase 3.5: click ripple
 
-Two extras that make the backdrop feel alive. Both work on the character grid itself (columns and rows), drawn on top of the scene's characters, so they never touch the 3D scene.
-
-**Mode switch**
-
-- A small switch in the status line: `Seasons` / `Animals`. Seasons is the default.
-- Remember the visitor's choice in localStorage (wrapped in try/catch). Only accept the exact values seasons or animals; anything else falls back to seasons.
-- In animal mode the seasonal particles turn off and the animals wander over the scene. (Assumption to confirm: the lakeside scene stays visible behind them.)
-
-**Animal mode**
-
-- No picker. Exactly three animals take turns in a fixed order: butterfly, then crab, then frog, then back to butterfly. Each turn lasts one minute.
-- When the turn changes, the current animals leave the screen and the next ones wander in, so it never just pops.
-- Each animal is a small group of tiny multi-character ASCII sprites with two animation frames, in the grey and cyan palette.
-  - Butterflies flutter and drift anywhere on screen.
-  - Crabs scuttle sideways along the lower part of the screen.
-  - Frogs sit, then hop in short arcs.
-- Clicking on or near an animal makes it dodge away from the click, then drift back to wandering after a couple of seconds.
-- Up to about 10 animals on desktop, capped at 4 on phones.
-- Code lives in `src/fx/animals.ts`, with each animal's sprite frames and movement style in one small config table.
-
-**Click ripple (seasons mode)**
+One small interaction on the campsite. It works on the grid cells, drawn on top of the scene, so it never changes the scene layers.
 
 - Clicking the backdrop sends a ring out from the click point, like a drop in a pond.
-- Characters the ring passes over brighten and step up the character ramp, then fade back over about a second.
-- The ring takes the current season's accent color.
+- Cells the ring passes over brighten, then fade back over about a second. The ring takes the current season's accent colour.
 - At most 3 ripples at once on desktop, 2 on phones.
+- Clicks on links, buttons and content panels are ignored, so reading and navigating never trigger it.
+- With reduced motion on, ripples are off.
 - Code lives in `src/fx/ripple.ts`.
 
-**Both**
-
-- Ignore clicks on links, buttons and content panels, so reading and navigating never triggers effects.
-- With reduced motion on: animals stay still and ripples are off.
-
-Done when: the animals rotate every minute in the right order, dodge clicks and come back; ripples spread smoothly from the click point; and a mid-range phone stays smooth in both modes.
+Done when: ripples spread smoothly from the click point in every season, and clicking text or links never starts one.
 
 ### Phase 4: content layout
 
@@ -243,7 +235,7 @@ Done when: the animals rotate every minute in the right order, dodge clicks and 
   3. **Projects (autumn):** BinExplain first, then SpecterGrid and RAGnark.
   4. **Education and contact (winter):** Penn State MS, University of Mumbai B.Tech, GitHub link.
 - Each section sits in a dark panel (about 82% opacity) with a terminal-style label like `~/projects`. Panels alternate left and right on desktop.
-- The scene dims to about 45% brightness once the visitor scrolls past the intro, so text stays easy to read.
+- The scene dims to about 45% brightness once the visitor scrolls past the intro, so text stays easy to read. Dim the whole canvas with CSS opacity, not by darkening scene colours, so dark details don't disappear.
 - Add the status line in the bottom-left corner.
 - Top navigation with links to each section.
 
@@ -251,7 +243,7 @@ Done when: every panel passes a WCAG AA contrast check and the content reads fin
 
 ### Phase 5: phones, accessibility, fallbacks
 
-- Phones: bigger characters, 12 fps, fewer particles.
+- Phones: fewer columns (about 70) centred on the fire and tent, 12 fps, fewer particles.
 - `prefers-reduced-motion`: draw one still frame per season and change it on scroll, with no animation.
 - No WebGL or JavaScript: show a plain dark background and all content as normal.
 - Keyboard: every link reachable with Tab, with a visible focus ring.
@@ -260,7 +252,7 @@ Done when: the site works on a mid-range Android phone without heating up or stu
 
 ### Phase 6: polish and SEO
 
-- Page title, description and Open Graph image (a still frame of the autumn scene).
+- Page title, description and Open Graph image (a still frame of the winter campsite).
 - Favicon in ASCII style.
 - Lighthouse scores of 90 or more for performance, accessibility, best practices and SEO.
 
@@ -285,4 +277,4 @@ Done when: the live site loads over HTTPS on the custom domain, securityheaders.
 
 ## Reference
 
-The live prototype of this look is the "ASCII seasons portfolio sample" page I made with Claude. Its approach (render to a small target, read pixels, map to characters and palette) is the starting point for Phase 1, but the build should be clean, modular code, not a copy of that single file.
+The approved designs are the four files in `docs/reference/`: `campsite_spring.html`, `campsite_summer.html`, `campsite_autumn.html` and `campsite_winter.html`. Open them in a browser to see the target look and motion. They are standalone prototypes with inline scripts; the real build ports them into the engine and scene modules.

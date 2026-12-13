@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Campsite winter night</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #03050b; color: #a98cff; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100%; gap: 6px; }
+  canvas { display: block; max-width: 100vw; }
+  .status { font-size: 13px; letter-spacing: 0.5px; white-space: pre; opacity: 0.9; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <canvas id="c" aria-hidden="true"></canvas>
+  <div class="status" id="status"></div>
+</div>
+<script>
+// ---------- tiny kit: colours, noise, grid ----------
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const mixc = (c1, c2, t) => [lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t)];
+function ramp(stops) {
+  const cs = stops.map(hex);
+  return (v) => {
+    v = clamp(v) * (cs.length - 1);
+    const i = Math.min(cs.length - 2, Math.floor(v));
+    return mixc(cs[i], cs[i + 1], v - i);
+  };
+}
+function hash(x, y, s) {
+  let h = (x * 374761393 + y * 668265263 + s * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+function noise2(x, y, s = 0) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash(xi, yi, s), b = hash(xi + 1, yi, s), c = hash(xi, yi + 1, s), d = hash(xi + 1, yi + 1, s);
+  return lerp(lerp(a, b, u), lerp(c, d, u), v);
+}
+function fbm(x, y, oct = 3, s = 0) {
+  let t = 0, amp = 1, n = 0;
+  for (let i = 0; i < oct; i++) { t += amp * noise2(x * 2 ** i, y * 2 ** i, s + i * 17); n += amp; amp /= 2; }
+  return t / n;
+}
+function seeded(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+
+const COLS = 120, ROWS = 44;
+const ch = new Array(COLS * ROWS), fg = new Array(COLS * ROWS), bg = new Array(COLS * ROWS);
+const set = (x, y, c, f, b) => {
+  x = Math.round(x); y = Math.round(y);
+  if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return;
+  const i = y * COLS + x;
+  const BLOCK = c === "█" || c === "▓" || c === "▀" || c === "▌" || c === "▒" || c === "▄" || c === "▐";
+  const solid = ch[i] === "█" || ch[i] === "▓";
+  if (b) bg[i] = b;
+  else if (c !== "█") bg[i] = solid ? fg[i] : bg[i];
+  ch[i] = c; fg[i] = f;
+};
+const get = (x, y) => y * COLS + x;
+
+// ---------- season settings ----------
+const SEASON = "winter";
+const S = {
+  spring: { title: "spring", sky: ["#04050d", "#0b0b1f", "#1a1533", "#2a2040"], aur: ["#2a1840", "#6a3c8a", "#c27ad8", "#ff9bd2", "#ffd0e6"], aurK: 0.7,
+    moon: { x: 96, y: 6, r: 2.2, c: "#f3ecff", crescent: true }, ground: ["#05090a", "#0e1a12", "#1c3220", "#3a5a2c"], pine: ["#020405", "#06100c", "#0c1a12"],
+    mtn: ["#090a18", "#13142a", "#1f1f3c", "#3a3658"], particles: "petals", blossom: true, firefly: 10, fireK: 1, lean: 1 },
+  summer: { title: "summer", sky: ["#02040c", "#050c1c", "#0b1a30", "#132840"], aur: ["#0b2a3a", "#1d6f86", "#55c6d0", "#8fe3e0", "#e8fff8"], aurK: 0.25,
+    milky: true, shooting: true, ground: ["#04080a", "#0a160f", "#16301c", "#2c4a24"], pine: ["#010304", "#040a08", "#08140f"],
+    mtn: ["#060c16", "#0d1828", "#182740", "#2f405a"], particles: "none", firefly: 46, fireK: 0.85, lean: 0.6 },
+  autumn: { title: "autumn", sky: ["#02030a", "#070a16", "#120f1c", "#241820"], aur: ["#2a1410", "#6a2c1c", "#c05a2a", "#ff9a4a", "#ffd2a0"], aurK: 0,
+    moon: { x: 94, y: 8, r: 3.4, c: "#f4d29a" }, clouds: true, ground: ["#030303", "#0b0906", "#17110a", "#2a1e10"], pine: ["#030202", "#0a0605", "#140c08"],
+    mtn: ["#04050a", "#0a0c14", "#151520", "#262430"], particles: "leaves", trees: true, fog: true, firefly: 0, fireK: 1.05, lean: 1.9 },
+  winter: { title: "winter", sky: ["#01030a", "#040a18", "#08152a", "#10213a"], aur: ["#0a3440", "#1d8a90", "#5fe0cc", "#a9f0ff", "#eafcff"], aurK: 1.15,
+    ground: ["#0a1222", "#16243a", "#283c58", "#4a6280"], pine: ["#010205", "#040a12", "#08121c"], snowy: true,
+    mtn: ["#03060d", "#08101c", "#14223a", "#3e5272"], particles: "snow", firefly: 0, fireK: 1.0, lean: 1.3 },
+}[SEASON];
+
+// ---------- palettes ----------
+const SKY = ramp(S.sky), AUR = ramp(S.aur), MTN = ramp(S.mtn), PINE = ramp(S.pine), GROUND = ramp(S.ground);
+const FIRE = ramp(["#3a0c04", "#8e2408", "#d8500f", "#ff9a2a", "#ffd46a", "#fff4cc"]);
+const TENT = ramp(["#1a0f0a", "#3e2214", "#7a4224", "#b8683a", "#e0955a"]);
+const LOG = ramp(["#120a06", "#2e1a10", "#4e2e1a"]);
+const SMOKE = ramp(["#1a1d24", "#3a3f4a", "#5d6370"]);
+const BLOSSOM = ramp(["#3a1630", "#7a2c5a", "#d0609a", "#ff9fc8", "#ffd6ea"]);
+const AUTUMN_TREE = ramp(["#0a0403", "#1e0a05", "#3e1608", "#6a2a0e", "#a04a18"]);
+const STAR = hex("#e8eeff"), WARM = hex("#ff9a40"), SNOW = hex("#eef4ff");
+const PETALC = ["#ff9ec4", "#ffc2d9", "#f47bad"].map(hex);
+const LEAFC = ["#8a3414", "#b0561e", "#6a240c", "#c87a2a"].map(hex);
+const FLYC = hex("#ffe27a");
+
+// ---------- fixed layout ----------
+const GY = 33, FX = 50, FY = 38, TX = 76;
+const ridge = Float32Array.from({ length: COLS }, (_, x) => 22 + 5 * fbm(x * 0.05, 1, 3, 3) - 4 * Math.exp(-(((x - 30) / 14) ** 2)) - 3 * Math.exp(-(((x - 96) / 10) ** 2)));
+const rnd = seeded(11);
+const stars = Array.from({ length: SEASON === "winter" ? 220 : 140 }, () => ({ x: Math.floor(rnd() * COLS), y: Math.floor(rnd() * 24), ph: rnd() * 6.28, big: rnd() < 0.15 }));
+const pines = Array.from({ length: 34 }, () => ({ x: Math.floor(rnd() * COLS), h: 5 + rnd() * 6 })).filter((p) => Math.abs(p.x - FX) > 12 && Math.abs(p.x - TX) > 14 && (!S.blossom || p.x > 30) && (!S.trees || p.x > 34));
+const embers = Array.from({ length: 40 }, () => ({ ph: rnd(), dx: rnd() * 2 - 1, sp: 0.4 + rnd() * 0.6 }));
+const parts = Array.from({ length: S.particles === "snow" ? 200 : S.particles === "leaves" ? 26 : 60 }, () => ({ x: rnd() * COLS, y: rnd() * ROWS, ph: rnd() * 6.28, sp: 0.6 + rnd() * 0.8, c: Math.floor(rnd() * 4) }));
+const flies = Array.from({ length: S.firefly }, () => ({ x: rnd() * COLS, y: GY - 6 + rnd() * 14, ph: rnd() * 6.28 }));
+
+function blobTree(cx, top, w, h, RAMP, t, seed) {
+  for (let y = top; y < top + h; y++) for (let x = cx - w; x <= cx + w; x++) {
+    const d = Math.hypot((x - cx) / w, (y - top - h * 0.5) / (h * 0.55));
+    const n = fbm((x + Math.sin(t * 0.8 + y) * 0.5) * 0.25, y * 0.35, 3, seed);
+    if (d + (0.5 - n) * 0.8 < 1) {
+      const fire = Math.exp(-Math.hypot((x - FX) / 2.1, y - FY) / 12) * 0.5;
+      const v = 0.15 + n * 0.55 - (y - top) / h * 0.35 + (x - cx) / w * 0.12 + fire;
+      set(x, y, hash(x, y, seed) < 0.12 ? "▓" : "█", RAMP(clamp(v)));
+    }
+  }
+  for (let y = top + h - 3; y < GY + 2; y++) { set(cx, y, "█", LOG(0.35)); if (y > GY - 3) set(cx - 1, y, "▐", LOG(0.2)); }
+}
+
+function frame(t) {
+  ch.fill(" "); fg.fill(null); bg.fill(null);
+  const wind = Math.sin(t * 0.45) * 0.5 + 0.5;
+  const gust = (0.6 + wind * 0.9) * S.lean;
+
+  for (let y = 0; y < GY; y++) for (let x = 0; x < COLS; x++) set(x, y, "█", SKY(clamp(y / GY + (fbm(x * 0.05, y * 0.2, 2, 2) - 0.5) * 0.15)));
+  if (S.milky) for (let y = 0; y < GY - 6; y++) for (let x = 0; x < COLS; x++) {
+    const band = Math.exp(-(((y - (24 - x * 0.18)) / 3.2) ** 2)) * fbm(x * 0.12, y * 0.25, 3, 81);
+    if (band > 0.12) { const i = get(x, y); fg[i] = mixc(fg[i], hex("#9fb8e8"), clamp(band * 0.55)); }
+  }
+  for (const s of stars) {
+    const tw = Math.sin(t * (1.5 + s.ph) + s.ph * 6);
+    if (tw > -0.4) set(s.x, s.y, s.big && tw > 0.6 ? "•" : tw > 0.3 ? "·" : ".", mixc(SKY(0.2), STAR, clamp(0.4 + tw * 0.6)));
+  }
+  if (S.shooting) {
+    const k = (t * 0.25) % 1, slot = Math.floor(t * 0.25);
+    if (k < 0.25) { const sx = 20 + (slot * 37) % 70, sy = 2 + (slot * 13) % 8;
+      for (let j = 0; j < 7; j++) set(sx + k * 60 - j * 1.6, sy + k * 18 - j * 0.5, "▀", mixc(SKY(0.2), STAR, 1 - j / 7)); }
+  }
+  if (S.aurK > 0) for (let x = 0; x < COLS; x++) {
+    const base = 9 + 3.5 * Math.sin(x * 0.045 + t * 0.25) + 2 * Math.sin(x * 0.11 - t * 0.4);
+    const ray = fbm(x * 0.18 + t * 0.35, t * 0.1, 3, 41);
+    for (let y = 0; y < GY; y++) {
+      const below = y - base;
+      let k = below > 0 ? Math.exp(-below / 2.2) : Math.exp(below / (5 + ray * 6));
+      k *= (0.35 + ray * 0.9) * S.aurK * clamp(1.2 - Math.abs(x - 60) / 75);
+      if (k < 0.08) continue;
+      const i = get(x, y), c = AUR(clamp(0.25 + ray * 0.4 + (base - y) * 0.035));
+      fg[i] = mixc(fg[i], c, clamp(k * 0.9)); if (bg[i]) bg[i] = mixc(bg[i], c, clamp(k * 0.9));
+    }
+  }
+  if (S.moon) {
+    const m = S.moon, mc = hex(m.c);
+    for (let y = 0; y < GY; y++) for (let x = 0; x < COLS; x++) {
+      const d = Math.hypot((x - m.x) / 2, y - m.y), i = get(x, y);
+      if (d < m.r && !(m.crescent && Math.hypot((x - m.x - 2) / 2, y - m.y + 0.6) < m.r * 0.9)) {
+        const mare = clamp((fbm(x * 0.55, y * 0.8, 2, 131) - 0.42) * 1.4);
+        set(x, y, "█", mixc(mixc(mc, hex("#9a8466"), mare * 0.55), hex("#2a2418"), Math.pow(d / m.r, 3) * 0.35)); continue;
+      }
+      const glow = Math.exp(-Math.max(0, d - m.r) / (m.r * 0.9)) * 0.22;
+      if (fg[i]) fg[i] = mixc(fg[i], mc, glow); if (bg[i]) bg[i] = mixc(bg[i], mc, glow);
+    }
+  }
+  if (S.clouds) for (let y = 3; y < 18; y++) for (let x = 0; x < COLS; x++) {
+    const n = fbm(x * 0.04 - t * 0.05, y * 0.35, 3, 91) - Math.abs(y - 10) * 0.025;
+    if (n > 0.55) { const i = get(x, y); fg[i] = mixc(fg[i], hex("#4a2c2a"), clamp((n - 0.55) * 4)); }
+  }
+  for (let x = 0; x < COLS; x++) for (let y = Math.floor(ridge[x]); y < GY; y++) {
+    const depth = y - ridge[x];
+    const slope = (ridge[Math.min(COLS - 1, x + 1)] - ridge[Math.max(0, x - 1)]);
+    const n = fbm(x * 0.25, y * 0.35, 3, 5);
+    const snow = S.snowy && depth < 1 + n * 2.2 && ridge[x] < 24.5;
+    const rock = clamp(0.12 + depth * 0.02 + (n - 0.5) * 0.25);
+    set(x, y, "█", snow ? MTN(clamp(0.7 + slope * 0.1 + (n - 0.5) * 0.2 - depth * 0.08)) : MTN(rock));
+  }
+  for (const p of pines) {
+    const top = GY - p.h, sway = Math.sin(t * 1.2 + p.x) * 0.4 * gust;
+    for (let y = Math.floor(top); y < GY + 1; y++) {
+      const w = (y - top) * 0.45;
+      for (let x = Math.round(p.x - w + sway * (GY - y) / p.h); x <= p.x + w + sway * (GY - y) / p.h; x++) {
+        const snowEdge = S.snowy && (y - top) % 3 < 1 && Math.abs(x - p.x) > w - 1.6 && hash(x, y, 5) < 0.35;
+        set(x, y, "█", snowEdge ? mixc(hex("#101a28"), hex("#1e2c40"), hash(x, y, 6)) : PINE(0.5));
+      }
+    }
+  }
+  if (S.blossom) blobTree(20, 14, 10, 13, BLOSSOM, t, 101);
+  if (S.trees) { blobTree(14, 17, 8, 11, AUTUMN_TREE, t, 111); blobTree(28, 20, 6, 9, AUTUMN_TREE, t, 112); }
+
+  for (let y = GY; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const v = clamp(0.2 + (y - GY) * 0.03 + (fbm(x * 0.12, y * 0.3, 2, 9) - 0.5) * 0.3);
+    if (S.snowy) {
+      const drift = fbm(x * 0.07, y * 0.45, 3, 141);
+      let c = GROUND(clamp(0.35 + drift * 0.55 + (y - GY) * 0.012));
+      c = mixc(c, AUR(0.55), 0.1 * clamp(1 - (y - GY) / 10));
+      set(x, y, "█", c);
+      if (hash(x, y, 3) < 0.04 && Math.sin(t * 2 + x * y) > 0.6) set(x, y, "·", hex("#cfe0f2"));
+      continue;
+    }
+    const sway = Math.sin(x * 0.3 - t * 2.4 + y * 0.2) * gust;
+    set(x, y, hash(x, y, 3) < 0.5 ? (sway > 0.4 ? "╱" : "/") : "█", GROUND(v + 0.15), GROUND(v * 0.6));
+  }
+
+  const flap = Math.sin(t * 6) * 0.5 * gust;
+  for (let y = 27; y <= 37; y++) {
+    const half = (y - 27) * 1.15;
+    for (let x = Math.round(TX - half); x <= TX + half; x++) {
+      const side = (x - TX) / (half + 0.01);
+      const v = 0.55 - side * 0.3 + 0.15 * (1 - (x - (TX - half)) / (2 * half + 1));
+      const door = Math.abs(x - TX) < (y - 29) * 0.45 && y > 30;
+      const snowCap = S.snowy && (y < 29 || (Math.abs(x - TX) > half - 1.6 && hash(x, y, 9) < 0.55 && y < 36));
+      set(x, y, "█", door ? TENT(0.05) : snowCap ? mixc(hex("#8fa2ba"), hex("#d8e2ee"), clamp(0.5 - side * 0.5)) : TENT(clamp(v)));
+    }
+  }
+  for (let y = 30; y <= 37; y++) set(TX - (y - 29) * 0.45 - 0.5 + flap, y, "▌", TENT(0.85));
+  set(TX, 26, "▀", TENT(0.3));
+
+  for (let y = 18; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const d = Math.hypot((x - FX) / 2.1, y - FY);
+    const k = Math.exp(-d / 7) * (0.75 + 0.25 * Math.sin(t * 9 + x * 0.3) * Math.sin(t * 13)) * S.fireK;
+    if (k < 0.03) continue;
+    const i = get(x, y);
+    if (fg[i]) fg[i] = mixc(fg[i], WARM, clamp(k * 0.8));
+    if (bg[i]) bg[i] = mixc(bg[i], WARM, clamp(k * 0.55));
+  }
+  for (let x = FX - 5; x <= FX + 5; x++) set(x, FY + 1, "▀", LOG(0.8), GROUND(0.25));
+  for (let i = -4; i <= 4; i++) set(FX + i, FY + (Math.abs(i) > 2 ? 0 : 1), "▄", LOG(0.6));
+  for (let y = FY; y > FY - 11; y--) {
+    const h = (FY - y) / 11, lean = h * h * 3 * gust;
+    for (let dx = -6; dx <= 6; dx++) {
+      const n = noise2(dx * 0.45 - t * 1.4, y * 0.5 + t * 6, 61) * 0.7 + noise2(dx * 1.1, y * 0.9 + t * 9, 62) * 0.3;
+      const k = n - Math.abs(dx) / ((1 - h * 0.8) * 5.5 + 0.5) * 0.7 - h * 0.55 + 0.25;
+      if (k < 0.12) continue;
+      set(FX + dx + lean, y, k > 0.32 ? "█" : k > 0.22 ? "▓" : "▒", FIRE(clamp(k * 1.3 + (1 - h) * 0.25)));
+    }
+  }
+  for (const e of embers) {
+    const life = (t * e.sp * 0.35 + e.ph) % 1, y = FY - 2 - life * 24;
+    const x = FX + e.dx * 2 + life * 14 * gust + Math.sin(t * 3 + e.ph * 20) * 1.2;
+    if (life < 0.9) set(x, y, life < 0.4 ? "•" : "·", FIRE(clamp(0.95 - life)));
+  }
+  for (let y = 10; y < FY - 8; y++) for (let x = FX; x < COLS; x++) {
+    const up = FY - 8 - y, cx = FX + up * 1.2 * gust + Math.sin(up * 0.3 - t) * 2;
+    const k = fbm(x * 0.15 - t * 0.6, y * 0.3 + t * 0.4, 3, 71) - Math.abs(x - cx) / (2 + up * 0.35) * 0.5 - up * 0.02;
+    if (k > 0.42) set(x, y, "▒", SMOKE(clamp((k - 0.4) * 3)), fg[get(x, y)]);
+  }
+  if (S.fog) for (let y = GY - 3; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const n = fbm(x * 0.06 - t * 0.15, y * 0.5, 3, 121) - Math.abs(y - (GY + 1)) * 0.04;
+    if (n > 0.42) { const i = get(x, y), c = hex("#4a4a56"), k = clamp((n - 0.42) * 1.2) * 0.5;
+      if (fg[i]) fg[i] = mixc(fg[i], c, k); if (bg[i]) bg[i] = mixc(bg[i], c, k * 0.8); }
+  }
+  for (const f of flies) {
+    const x = f.x + Math.sin(t * 0.7 + f.ph) * 3, y = f.y + Math.sin(t * 0.9 + f.ph * 2) * 1.5;
+    if (Math.sin(t * 2 + f.ph * 3) > 0.2) set(x, y, "•", FLYC);
+  }
+  for (const p of parts) {
+    if (S.particles === "petals") {
+      const x = (p.x + t * 2.5 * p.sp * gust) % COLS, y = (p.y + t * 0.9 * p.sp + Math.sin(t * 1.7 + p.ph) * 1.2) % ROWS;
+      set(x, y, Math.sin(t * 3 + p.ph) > 0 ? "•" : "'", PETALC[p.c % 3]);
+    } else if (S.particles === "leaves") {
+      const x = (p.x + t * 5 * p.sp * gust) % COLS, y = (p.y + t * 1.6 * p.sp + Math.sin(t * 2.4 + p.ph) * 2.2) % ROWS;
+      const lit = Math.exp(-Math.hypot((x - FX) / 2.1, y - FY) / 9);
+      set(x, y, Math.sin(t * 4 + p.ph) > 0 ? "•" : "'", mixc(mixc(LEAFC[p.c], hex("#120806"), 0.45), hex("#ffb060"), lit * 0.6));
+    } else if (S.particles === "snow") {
+      const near = p.sp > 1.15;
+      const x = (p.x + t * (near ? 3.2 : 1.4) * gust * p.sp + Math.sin(t + p.ph) * 0.8) % COLS, y = (p.y + t * (near ? 3.4 : 1.6) * p.sp) % ROWS;
+      const i0 = get(Math.floor(x) % COLS, Math.floor(y) % ROWS);
+      set(x, y, near ? "•" : "·", near ? SNOW : mixc(SNOW, fg[i0] || SKY(0.3), 0.5));
+    }
+  }
+  return { wind, gust };
+}
+// ---------- draw ----------
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+let CW = 10, CH = 17;
+function size() {
+  const W = Math.min(window.innerWidth, 1800), H = window.innerHeight - 40;
+  CW = Math.max(4, Math.floor(Math.min(W / COLS, H / ROWS / 1.7)));
+  CH = Math.round(CW * 1.7);
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = COLS * CW * dpr; cv.height = ROWS * CH * dpr;
+  cv.style.width = COLS * CW + "px"; cv.style.height = ROWS * CH + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.textBaseline = "middle"; ctx.textAlign = "center";
+  ctx.font = `${Math.round(CH * 0.9)}px ui-monospace, Menlo, Consolas, monospace`;
+}
+const css = (c) => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+function paint() {
+  ctx.fillStyle = "#03050b"; ctx.fillRect(0, 0, COLS * CW, ROWS * CH);
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const i = get(x, y), c = ch[i], f = fg[i], b = bg[i];
+    const px = x * CW, py = y * CH;
+    if (b) { ctx.fillStyle = css(b); ctx.fillRect(px, py, CW, CH); }
+    if (!f) continue;
+    ctx.fillStyle = css(f);
+    if (c === "█") ctx.fillRect(px, py, CW, CH);
+    else if (c === "▀") ctx.fillRect(px, py, CW, CH / 2);
+    else if (c === "▌") ctx.fillRect(px, py, CW / 2, CH);
+    else if (c === "▄") ctx.fillRect(px, py + CH / 2, CW, CH / 2);
+    else if (c === "▐") ctx.fillRect(px + CW / 2, py, CW / 2, CH);
+    else if (c === "▓") { ctx.globalAlpha = 0.82; ctx.fillRect(px, py, CW, CH); ctx.globalAlpha = 1; }
+    else if (c === "▒") { ctx.globalAlpha = 0.5; ctx.fillRect(px, py, CW, CH); ctx.globalAlpha = 1; }
+    else ctx.fillText(c, px + CW / 2, py + CH / 2);
+  }
+}
+const statusEl = document.getElementById("status");
+let start = performance.now(), last = -1e9;
+const fixedT = new URLSearchParams(location.search).get("t");
+function loop(now) {
+  if (now - last >= 50) {
+    last = now;
+    const t = fixedT !== null ? Number(fixedT) : (now - start) / 1000;
+    const s = frame(t);
+    paint();
+    statusEl.textContent = `~/campsite   ${S.title} night   wind ${(3 + s.wind * 6 * S.lean).toFixed(1)}kn   aurora ${(S.aurK * (0.7 + 0.3 * Math.sin(t * 0.3))).toFixed(2)}   embers ${embers.length}`;
+  }
+  if (fixedT === null) requestAnimationFrame(loop);
+}
+size(); addEventListener("resize", size);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
