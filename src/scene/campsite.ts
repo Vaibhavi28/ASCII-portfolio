@@ -28,6 +28,9 @@ import {
   AUTUMN_TREE,
   BLOSSOM,
   CLOUD,
+  CLOUD_SILVER,
+  EMBER_MAX_RISE,
+  FLAME_LEAN,
   FIRE,
   FIREFLY,
   FOG,
@@ -38,9 +41,15 @@ import {
   MAX_FIREFLIES,
   MAX_PARTICLES,
   MAX_STARS,
-  MILKY_WAY,
+  MILKY_CORE,
+  MILKY_DUST,
+  MILKY_GLOW,
+  MILKY_STARS,
   MOON_MARE,
   MOON_SHADOW,
+  PARTICLE_MAX_FALL,
+  PARTICLE_MAX_SIDEWAYS,
+  PARTICLE_WIND_MAX_RATIO,
   PETALS,
   PINE_SNOW_DARK,
   PINE_SNOW_LIGHT,
@@ -52,6 +61,8 @@ import {
   TENT_SNOW_DARK,
   TENT_SNOW_LIGHT,
   WARM,
+  WIND_SPEED,
+  type ParticleKind,
   type SeasonSettings,
 } from './seasons';
 
@@ -85,6 +96,40 @@ const FIRELIGHT_REACH = 53;
 const SEED_EXTRA_STAR = 701;
 const SEED_EXTRA_PINE = 303;
 const SEED_TILE = 501;
+const SEED_BAND_STAR = 801;
+
+// ---------- Milky Way shape ----------
+// A diagonal band, in the same place as the reference: its centre line runs
+// from low on the left to high on the right.
+const MILKY_BOTTOM = GY - 6;
+const MILKY_CORE_WIDTH = 2.6;
+const MILKY_GLOW_WIDTH = 7.5;
+// Chance of a small star in a cell at the very centre of the band.
+const MILKY_STAR_CHANCE = 0.38;
+
+function milkyOffset(x: number, y: number): number {
+  return y - (24 - x * 0.18);
+}
+
+// Wide, clumpy glow that fades softly at the edges of the band.
+function milkyGlowAt(x: number, y: number): number {
+  const d = milkyOffset(x, y) / MILKY_GLOW_WIDTH;
+  return Math.exp(-d * d) * (0.45 + 0.55 * fbm(x * 0.09, y * 0.22, 3, 83));
+}
+
+// Narrow, brighter core broken into star clouds.
+function milkyCoreAt(x: number, y: number): number {
+  const d = milkyOffset(x, y) / MILKY_CORE_WIDTH;
+  return Math.exp(-d * d) * clamp(fbm(x * 0.14, y * 0.35, 3, 81) * 1.6 - 0.35);
+}
+
+// A thin dark lane of dust that wanders along the middle of the band,
+// broken into patches.
+function milkyDustAt(x: number, y: number): number {
+  const lane = (noise2(x * 0.045, 0.5, 85) - 0.5) * 1.6;
+  const d = (milkyOffset(x, y) - lane) / 0.85;
+  return Math.exp(-d * d) * clamp((fbm(x * 0.09, y * 0.3, 2, 87) - 0.32) * 2.6);
+}
 
 function skyFade(y: number): number {
   return y >= 0 ? 1 : clamp((y + SKY_FADE_ROWS) / SKY_FADE_ROWS);
@@ -204,7 +249,10 @@ const view = {
 
 // One value per grid cell.
 let skyNoise = new Float32Array(0);
-let milkyBand = new Float32Array(0);
+// Milky Way: soft glow, bright core and dark dust lane, each 0 to 1.
+let milkyGlow = new Float32Array(0);
+let milkyCore = new Float32Array(0);
+let milkyDust = new Float32Array(0);
 let moonMare = new Float32Array(0);
 let rockNoise = new Float32Array(0);
 let groundNoise = new Float32Array(0);
@@ -219,6 +267,15 @@ let extraStarY = new Int32Array(0);
 let extraStarPh = new Float32Array(0);
 let extraStarBig = new Uint8Array(0);
 let extraStarRank = new Float32Array(0);
+// Small stars packed inside the Milky Way band.
+let bandStarCount = 0;
+let bandStarX = new Int32Array(0);
+let bandStarY = new Int32Array(0);
+let bandStarPh = new Float32Array(0);
+let bandStarBright = new Float32Array(0);
+let bandStarTint = new Uint8Array(0);
+// The star shows when the Milky Way strength is above this.
+let bandStarRank = new Float32Array(0);
 let extraPineCount = 0;
 let extraPineX = new Int32Array(0);
 let extraPineH = new Float32Array(0);
@@ -256,7 +313,9 @@ function prepare(grid: Grid): void {
 
   const size = cols * rows;
   skyNoise = new Float32Array(size);
-  milkyBand = new Float32Array(size);
+  milkyGlow = new Float32Array(size);
+  milkyCore = new Float32Array(size);
+  milkyDust = new Float32Array(size);
   moonMare = new Float32Array(size);
   rockNoise = new Float32Array(size);
   groundNoise = new Float32Array(size);
@@ -267,10 +326,11 @@ function prepare(grid: Grid): void {
     for (let x = x0; x < x1; x++) {
       const i = row + x;
       skyNoise[i] = fbm(x * 0.05, y * 0.2, 2, 2);
-      milkyBand[i] =
-        fade > 0
-          ? Math.exp(-(((y - (24 - x * 0.18)) / 3.2) ** 2)) * fbm(x * 0.12, y * 0.25, 3, 81) * fade
-          : 0;
+      if (fade > 0 && y < MILKY_BOTTOM) {
+        milkyGlow[i] = milkyGlowAt(x, y) * fade;
+        milkyCore[i] = milkyCoreAt(x, y) * fade;
+        milkyDust[i] = milkyDustAt(x, y) * fade;
+      }
       moonMare[i] = fbm(x * 0.55, y * 0.8, 2, 131);
       rockNoise[i] = fbm(x * 0.25, y * 0.35, 3, 5);
       groundNoise[i] = fbm(x * 0.12, y * 0.3, 2, 9);
@@ -313,6 +373,41 @@ function prepare(grid: Grid): void {
     }
   }
   extraStarCount = count;
+
+  // Stars inside the Milky Way: dense near the core, held back by the dust.
+  for (let pass = 0; pass < 2; pass++) {
+    count = 0;
+    for (let y = Math.max(y0, -SKY_FADE_ROWS); y < Math.min(y1, MILKY_BOTTOM); y++) {
+      for (let x = x0; x < x1; x++) {
+        const i = (y + originY) * cols + originX + x;
+        const chance =
+          MILKY_STAR_CHANCE *
+          ((milkyCore[i] ?? 0) * 0.75 + (milkyGlow[i] ?? 0) * 0.25) *
+          (1 - (milkyDust[i] ?? 0));
+        if (chance <= 0) continue;
+        const roll = hash(x, y, SEED_BAND_STAR);
+        if (roll >= chance) continue;
+        if (pass === 1) {
+          bandStarX[count] = x;
+          bandStarY[count] = y;
+          bandStarPh[count] = hash(x, y, SEED_BAND_STAR + 1) * 6.28;
+          bandStarBright[count] = hash(x, y, SEED_BAND_STAR + 2);
+          bandStarTint[count] = Math.floor(hash(x, y, SEED_BAND_STAR + 3) * MILKY_STARS.length);
+          bandStarRank[count] = roll / chance;
+        }
+        count++;
+      }
+    }
+    if (pass === 0) {
+      bandStarX = new Int32Array(count);
+      bandStarY = new Int32Array(count);
+      bandStarPh = new Float32Array(count);
+      bandStarBright = new Float32Array(count);
+      bandStarTint = new Uint8Array(count);
+      bandStarRank = new Float32Array(count);
+    }
+  }
+  bandStarCount = count;
 
   // Pines in the extra columns, including a few just off screen whose
   // branches can still reach in.
@@ -369,18 +464,73 @@ function prepareIfNeeded(grid: Grid): void {
 // reused by every layer. Kept in one object that is updated in place.
 
 export interface Wind {
+  // Time for wind-driven motion: real time scaled by WIND_SPEED.
+  time: number;
   // 0 to 1, the raw gust cycle.
   value: number;
   // How hard it pushes things this frame, scaled by the season.
   gust: number;
+  // The gust cycle as 0.4 to 1, the same in every season.
+  shape: number;
+  // Total of shape over time so far, in seconds at full gust. Particles
+  // move by this, so their speed follows the gust but never builds up.
+  drift: number;
+  // The season's particle wind, 0 to 1 (1 in the windiest season).
+  particle: number;
 }
 
-const wind: Wind = { value: 0, gust: 0 };
+const GUST_RATE = 0.45;
+const GUST_PEAK = 1.5;
+
+const wind: Wind = { time: 0, value: 0, gust: 0, shape: 0, drift: 0, particle: 0 };
 
 function updateWind(t: number, season: SeasonSettings): void {
-  wind.value = Math.sin(t * 0.45) * 0.5 + 0.5;
-  wind.gust = (0.6 + wind.value * 0.9) * season.windStrength;
+  const k = GUST_RATE * WIND_SPEED;
+  wind.time = t * WIND_SPEED;
+  wind.value = Math.sin(t * k) * 0.5 + 0.5;
+  const raw = 0.6 + wind.value * 0.9;
+  wind.gust = raw * season.windStrength;
+  wind.shape = raw / GUST_PEAK;
+  // raw = 1.05 + 0.45 sin(kt), so its total over time has an exact formula.
+  const swing = k > 1e-9 ? (0.45 * (1 - Math.cos(t * k))) / k : 0;
+  wind.drift = (1.05 * t + swing) / GUST_PEAK;
+  // Flying things use the season's wind limited to 1 to PARTICLE_WIND_MAX_RATIO,
+  // so the windiest season's are never more than that many times another's.
+  wind.particle =
+    Math.min(Math.max(season.windStrength, 1), PARTICLE_WIND_MAX_RATIO) / PARTICLE_WIND_MAX_RATIO;
 }
+
+// ---------- flying things: speeds within the limits in seasons.ts ----------
+
+const MAX_SP = 1.4;
+// Gentle side-to-side flutter shared by petals, leaves and snow.
+const SIDE_WOBBLE_AMP = 0.5;
+const SIDE_WOBBLE_RATE = 0.6;
+// Up-and-down bob of petals and leaves as they fall.
+const FALL_WOBBLE_AMP = 0.8;
+const FALL_WOBBLE_RATE = 0.8;
+// Far snowflakes are slower, for depth.
+const FAR_SNOW_SIDEWAYS = 0.45;
+const FAR_SNOW_FALL = 0.47;
+const NEAR_SNOW_SP = 1.15;
+// What is left of each limit once the wobble has taken its share.
+const SIDE_BUDGET = Math.max(0, PARTICLE_MAX_SIDEWAYS - SIDE_WOBBLE_AMP * SIDE_WOBBLE_RATE);
+const LEAF_FALL_BUDGET = Math.max(0, PARTICLE_MAX_FALL - FALL_WOBBLE_AMP * FALL_WOBBLE_RATE);
+// Ember sideways wobble, and their total rise over a lifetime.
+const EMBER_WOBBLE_AMP = 0.8;
+const EMBER_WOBBLE_RATE = 1;
+const EMBER_RISE_ROWS = 24;
+// Lifetime per second for the fastest ember (sp = 1).
+const EMBER_MAX_RATE = EMBER_MAX_RISE / EMBER_RISE_ROWS;
+// How far an ember is carried sideways over its life at full gust.
+// The carry speed is this times the life rate, plus a small part from the
+// gust changing, so the total stays under the sideways limit.
+const GUST_SHAPE_MAX_CHANGE = (0.45 * GUST_RATE * WIND_SPEED) / GUST_PEAK;
+const EMBER_CARRY = Math.max(
+  0,
+  (PARTICLE_MAX_SIDEWAYS - EMBER_WOBBLE_AMP * EMBER_WOBBLE_RATE) /
+    (EMBER_MAX_RATE + GUST_SHAPE_MAX_CHANGE),
+);
 
 // ---------- helpers ----------
 
@@ -415,14 +565,37 @@ function drawSky(grid: Grid, s: SeasonSettings): void {
   }
 }
 
-function drawMilkyWay(grid: Grid): void {
+// The Milky Way: soft glow, a brighter core, and a dark dust lane, then a
+// dense cluster of small stars on top so it reads as stars, not a cloud.
+function drawMilkyWay(grid: Grid, t: number, s: SeasonSettings): void {
   const { x0, x1, y0 } = view;
-  for (let y = Math.max(y0, -SKY_FADE_ROWS); y < GY - 6; y++) {
+  const k = s.milkyWay;
+  for (let y = Math.max(y0, -SKY_FADE_ROWS); y < MILKY_BOTTOM; y++) {
     for (let x = x0; x < x1; x++) {
       const i = cell(x, y);
-      const band = milkyBand[i] ?? 0;
-      if (band > 0.12) grid.fg[i] = mix(grid.fg[i] ?? 0, MILKY_WAY, clamp(band * 0.55));
+      const glow = milkyGlow[i] ?? 0;
+      if (glow < 0.02) continue;
+      let c = mix(grid.fg[i] ?? 0, MILKY_GLOW, clamp(glow * 0.45 * k));
+      c = mix(c, MILKY_CORE, clamp((milkyCore[i] ?? 0) * 0.3 * k));
+      c = mix(c, MILKY_DUST, clamp((milkyDust[i] ?? 0) * 0.75));
+      grid.fg[i] = c;
     }
+  }
+  const dim = s.sky(0.2);
+  for (let n = 0; n < bandStarCount; n++) {
+    if ((bandStarRank[n] ?? 1) >= k) continue;
+    const ph = bandStarPh[n] ?? 0;
+    const bright = bandStarBright[n] ?? 0;
+    // A slow, gentle twinkle, softer than the field stars.
+    const tw = 0.8 + 0.2 * Math.sin(t * (0.5 + ph * 0.15) + ph * 6);
+    const char = bright > 0.94 ? '•' : bright > 0.55 ? '·' : '.';
+    const tintColor = MILKY_STARS[bandStarTint[n] ?? 0] ?? STAR;
+    grid.set(
+      bandStarX[n] ?? 0,
+      bandStarY[n] ?? 0,
+      char,
+      mix(dim, tintColor, clamp((0.35 + bright * 0.55) * tw)),
+    );
   }
 }
 
@@ -463,10 +636,13 @@ function drawStars(grid: Grid, t: number, s: SeasonSettings): void {
   }
 }
 
+// One shooting star every shootingStarPeriod seconds, each lasting 1 second.
 function drawShootingStar(grid: Grid, t: number, s: SeasonSettings): void {
-  const k = (t * 0.25) % 1;
-  if (k >= 0.25) return;
-  const slot = Math.floor(t * 0.25);
+  const period = s.shootingStarPeriod;
+  const phase = t % period;
+  if (phase >= 1) return;
+  const k = phase * 0.25;
+  const slot = Math.floor(t / period);
   const sx = 20 + ((slot * 37) % 70);
   const sy = 2 + ((slot * 13) % 8);
   const dim = s.sky(0.2);
@@ -520,14 +696,64 @@ function drawMoon(grid: Grid, s: SeasonSettings): void {
   }
 }
 
-function drawClouds(grid: Grid, t: number): void {
+// ---------- clouds ----------
+// Thin wispy streaks in two layers. The upper layer crosses the moon's row,
+// so now and then a wisp drifts partly over it.
+const CLOUD_TOP = 3;
+const CLOUD_BOTTOM = 18;
+// Cells per second of wind time.
+const CLOUD_DRIFT = 1;
+// Wisp length (smaller scale is longer) and how much sky shows between them.
+const CLOUD_WISP_SCALE = 0.026;
+const CLOUD_WISP_CUT = 0.46;
+// How far, in rows, moonlight silvers the cloud edges.
+const CLOUD_MOONLIGHT_REACH = 6;
+
+function cloudLayers(y: number): number {
+  const a = (y - 8.5) / 1.9;
+  const b = (y - 15) / 1.5;
+  return Math.exp(-a * a) + 0.75 * Math.exp(-b * b);
+}
+
+// Cloud density at a scene position, 0 to 1. sx is x already moved by the
+// drift. Long sideways streaks, thinned into lines, broken into wisps.
+function cloudDensity(sx: number, y: number, layers: number): number {
+  const line = 1 - Math.abs(2 * fbm(sx * 0.03, y * 0.9, 3, 91) - 1);
+  const wisps = clamp((fbm(sx * CLOUD_WISP_SCALE, y * 0.25, 2, 93) - CLOUD_WISP_CUT) * 3.5);
+  return clamp(line * line * line * wisps * layers * 1.4);
+}
+
+function drawClouds(grid: Grid, s: SeasonSettings): void {
   const { x0, x1, y0 } = view;
-  for (let y = Math.max(y0, 3); y < 18; y++) {
+  const offset = wind.time * CLOUD_DRIFT;
+  const m = s.moon;
+  for (let y = Math.max(y0, CLOUD_TOP); y < CLOUD_BOTTOM; y++) {
+    const layers = cloudLayers(y);
+    if (layers < 0.03) continue;
     for (let x = x0; x < x1; x++) {
-      const n = fbm(x * 0.04 - t * 0.05, y * 0.35, 3, 91) - Math.abs(y - 10) * 0.025;
-      if (n <= 0.55) continue;
+      const sx = x - offset;
+      const density = cloudDensity(sx, y, layers);
+      if (density < 0.02) continue;
       const i = cell(x, y);
-      grid.fg[i] = mix(grid.fg[i] ?? 0, CLOUD, clamp((n - 0.55) * 4));
+      let c = mix(grid.fg[i] ?? 0, CLOUD, density * 0.7);
+      if (m) {
+        // Moonlight: edges facing the moon, where the cloud thins toward it,
+        // catch a silver rim.
+        const dx = (m.x - x) / 2;
+        const dy = m.y - y;
+        const dist = Math.hypot(dx, dy);
+        const light = Math.exp(-dist / CLOUD_MOONLIGHT_REACH);
+        if (light > 0.03) {
+          const step = dist > 0.001 ? 1 / dist : 0;
+          const ny = y + dy * step;
+          const toward = cloudDensity(sx + dx * 2 * step, ny, cloudLayers(ny));
+          const rim = clamp((density - toward) * 3);
+          c = mix(c, CLOUD_SILVER, clamp(light * (rim * 0.85 + density * 0.15)));
+        }
+      }
+      grid.fg[i] = c;
+      const b = grid.bg[i] ?? NONE;
+      if (b !== NONE) grid.bg[i] = mix(b, CLOUD, density * 0.7);
     }
   }
 }
@@ -550,16 +776,9 @@ function drawMountains(grid: Grid, s: SeasonSettings): void {
   }
 }
 
-function drawPine(
-  grid: Grid,
-  t: number,
-  s: SeasonSettings,
-  px: number,
-  h: number,
-  body: Color,
-): void {
+function drawPine(grid: Grid, s: SeasonSettings, px: number, h: number, body: Color): void {
   const top = GY - h;
-  const sway = Math.sin(t * 1.2 + px) * 0.4 * wind.gust;
+  const sway = Math.sin(wind.time * 1.2 + px) * 0.4 * wind.gust;
   for (let y = Math.floor(top); y < GY + 1; y++) {
     const w = (y - top) * 0.45;
     const lean = (sway * (GY - y)) / h;
@@ -571,23 +790,22 @@ function drawPine(
   }
 }
 
-function drawPines(grid: Grid, t: number, s: SeasonSettings): void {
+function drawPines(grid: Grid, s: SeasonSettings): void {
   const body = s.pine(0.5);
   for (let k = 0; k < extraPineCount; k++) {
-    drawPine(grid, t, s, extraPineX[k] ?? 0, extraPineH[k] ?? 5, body);
+    drawPine(grid, s, extraPineX[k] ?? 0, extraPineH[k] ?? 5, body);
   }
   // Seasons with big trees hide the reference pines that stand where the
   // trees are. Pines in the extra columns always show.
   for (const p of pines) {
     if (p.x < s.pineMinX) continue;
-    drawPine(grid, t, s, p.x, p.h, body);
+    drawPine(grid, s, p.x, p.h, body);
   }
 }
 
 // A round, leafy tree with a trunk, lit on the side facing the fire.
 function drawBlobTree(
   grid: Grid,
-  t: number,
   cx: number,
   top: number,
   w: number,
@@ -598,7 +816,7 @@ function drawBlobTree(
   for (let y = top; y < top + h; y++) {
     for (let x = cx - w; x <= cx + w; x++) {
       const d = Math.hypot((x - cx) / w, (y - top - h * 0.5) / (h * 0.55));
-      const n = fbm((x + Math.sin(t * 0.8 + y) * 0.5) * 0.25, y * 0.35, 3, seed);
+      const n = fbm((x + Math.sin(wind.time * 0.8 + y) * 0.5) * 0.25, y * 0.35, 3, seed);
       if (d + (0.5 - n) * 0.8 >= 1) continue;
       const lit = fireGlow(x, y, 12) * 0.5;
       const v = 0.15 + n * 0.55 - ((y - top) / h) * 0.35 + ((x - cx) / w) * 0.12 + lit;
@@ -611,11 +829,11 @@ function drawBlobTree(
   }
 }
 
-function drawBigTrees(grid: Grid, t: number, s: SeasonSettings): void {
-  if (s.blossomTree) drawBlobTree(grid, t, 20, 14, 10, 13, BLOSSOM, 101);
+function drawBigTrees(grid: Grid, s: SeasonSettings): void {
+  if (s.blossomTree) drawBlobTree(grid, 20, 14, 10, 13, BLOSSOM, 101);
   if (s.autumnTrees) {
-    drawBlobTree(grid, t, 14, 17, 8, 11, AUTUMN_TREE, 111);
-    drawBlobTree(grid, t, 28, 20, 6, 9, AUTUMN_TREE, 112);
+    drawBlobTree(grid, 14, 17, 8, 11, AUTUMN_TREE, 111);
+    drawBlobTree(grid, 28, 20, 6, 9, AUTUMN_TREE, 112);
   }
 }
 
@@ -635,14 +853,14 @@ function drawGround(grid: Grid, t: number, s: SeasonSettings): void {
         continue;
       }
       const v = clamp(0.2 + (y - GY) * 0.03 + ((groundNoise[i] ?? 0) - 0.5) * 0.3);
-      const sway = Math.sin(x * 0.3 - t * 2.4 + y * 0.2) * wind.gust;
+      const sway = Math.sin(x * 0.3 - wind.time * 2.4 + y * 0.2) * wind.gust;
       const char = hash(x, y, 3) < 0.5 ? (sway > 0.4 ? '╱' : '/') : '█';
       grid.set(x, y, char, s.ground(v + 0.15), s.ground(v * 0.6));
     }
   }
 }
 
-function drawTent(grid: Grid, t: number, s: SeasonSettings): void {
+function drawTent(grid: Grid, s: SeasonSettings): void {
   for (let y = 27; y <= 37; y++) {
     const half = (y - 27) * 1.15;
     for (let x = Math.round(TX - half); x <= TX + half; x++) {
@@ -660,7 +878,7 @@ function drawTent(grid: Grid, t: number, s: SeasonSettings): void {
     }
   }
   // The door flap flutters in the wind.
-  const flap = Math.sin(t * 6) * 0.5 * wind.gust;
+  const flap = Math.sin(wind.time * 6) * 0.5 * wind.gust;
   for (let y = 30; y <= 37; y++) grid.set(TX - (y - 29) * 0.45 - 0.5 + flap, y, '▌', TENT(0.85));
   grid.set(TX, 26, '▀', TENT(0.3));
 }
@@ -690,7 +908,7 @@ function drawLogs(grid: Grid, s: SeasonSettings): void {
 function drawFlames(grid: Grid, t: number): void {
   for (let y = FY; y > FY - 11; y--) {
     const h = (FY - y) / 11;
-    const lean = h * h * 3 * wind.gust;
+    const lean = h * h * 3 * FLAME_LEAN * wind.gust;
     for (let dx = -6; dx <= 6; dx++) {
       const n =
         noise2(dx * 0.45 - t * 1.4, y * 0.5 + t * 6, 61) * 0.7 +
@@ -703,24 +921,43 @@ function drawFlames(grid: Grid, t: number): void {
   }
 }
 
+// A position, reused so the frame loop does not create objects.
+export interface Point {
+  x: number;
+  y: number;
+}
+
+const spot: Point = { x: 0, y: 0 };
+
+// Where an ember is: it rises steadily and drifts with the gust, within the
+// speed limits. Returns its life from 0 to 1. Uses the wind for time t.
+function emberAt(e: Ember, t: number, out: Point): number {
+  const life = (t * e.sp * EMBER_MAX_RATE + e.ph) % 1;
+  out.y = FY - 2 - life * EMBER_RISE_ROWS;
+  out.x =
+    FX +
+    e.dx * 2 +
+    life * EMBER_CARRY * wind.shape * wind.particle +
+    Math.sin(t * EMBER_WOBBLE_RATE + e.ph * 20) * EMBER_WOBBLE_AMP;
+  return life;
+}
+
 function drawEmbers(grid: Grid, t: number): void {
   for (const e of embers) {
-    const life = (t * e.sp * 0.35 + e.ph) % 1;
+    const life = emberAt(e, t, spot);
     if (life >= 0.9) continue;
-    const y = FY - 2 - life * 24;
-    const x = FX + e.dx * 2 + life * 14 * wind.gust + Math.sin(t * 3 + e.ph * 20) * 1.2;
-    grid.set(x, y, life < 0.4 ? '•' : '·', FIRE(clamp(0.95 - life)));
+    grid.set(spot.x, spot.y, life < 0.4 ? '•' : '·', FIRE(clamp(0.95 - life)));
   }
 }
 
-function drawSmoke(grid: Grid, t: number): void {
+function drawSmoke(grid: Grid): void {
   const { x1, y0 } = view;
   for (let y = Math.max(y0, 10); y < FY - 8; y++) {
     const up = FY - 8 - y;
-    const cx = FX + up * 1.2 * wind.gust + Math.sin(up * 0.3 - t) * 2;
+    const cx = FX + up * 1.2 * wind.gust + Math.sin(up * 0.3 - wind.time) * 2;
     for (let x = FX; x < x1; x++) {
       const k =
-        fbm(x * 0.15 - t * 0.6, y * 0.3 + t * 0.4, 3, 71) -
+        fbm(x * 0.15 - wind.time * 0.6, y * 0.3 + wind.time * 0.4, 3, 71) -
         (Math.abs(x - cx) / (2 + up * 0.35)) * 0.5 -
         up * 0.02;
       if (k <= 0.42) continue;
@@ -731,11 +968,11 @@ function drawSmoke(grid: Grid, t: number): void {
   }
 }
 
-function drawFog(grid: Grid, t: number): void {
+function drawFog(grid: Grid): void {
   const { x0, x1, y0, y1 } = view;
   for (let y = Math.max(y0, GY - 3); y < y1; y++) {
     for (let x = x0; x < x1; x++) {
-      const n = fbm(x * 0.06 - t * 0.15, y * 0.5, 3, 121) - Math.abs(y - (GY + 1)) * 0.04;
+      const n = fbm(x * 0.06 - wind.time * 0.15, y * 0.5, 3, 121) - Math.abs(y - (GY + 1)) * 0.04;
       if (n <= 0.42) continue;
       const k = clamp((n - 0.42) * 1.2) * 0.5;
       tint(grid, cell(x, y), FOG, k, k * 0.8);
@@ -763,10 +1000,36 @@ function drawFireflies(grid: Grid, t: number, s: SeasonSettings): void {
 
 // Weather particles repeat in every tile. Each one wraps around inside its
 // own tile, so where it is never depends on the screen size.
+// Where a petal, leaf or snowflake is inside its tile, before wrapping,
+// with its tile shift already added. Uses the wind for time t.
+function particleAt(
+  p: Particle,
+  kind: ParticleKind,
+  t: number,
+  sx: number,
+  sy: number,
+  out: Point,
+): void {
+  const speed = p.sp / MAX_SP;
+  // Sideways distance so far: the fastest particle's, scaled by this one's speed.
+  const sideways = SIDE_BUDGET * wind.particle * wind.drift * speed;
+  const flutter = Math.sin(t * SIDE_WOBBLE_RATE + p.ph) * SIDE_WOBBLE_AMP;
+  if (kind === 'snow') {
+    // Snow with depth: near flakes are bigger and faster, far ones dim and slow.
+    const near = p.sp > NEAR_SNOW_SP;
+    const depth = near ? 1 : FAR_SNOW_SIDEWAYS;
+    out.x = p.x + sx + (sideways + flutter) * depth;
+    out.y = p.y + sy + t * PARTICLE_MAX_FALL * speed * (near ? 1 : FAR_SNOW_FALL);
+    return;
+  }
+  const bob = Math.sin(t * FALL_WOBBLE_RATE + p.ph * 2) * FALL_WOBBLE_AMP;
+  out.x = p.x + sx + sideways + flutter;
+  out.y = p.y + sy + t * LEAF_FALL_BUDGET * speed + bob;
+}
+
 function drawParticles(grid: Grid, t: number, s: SeasonSettings): void {
   const kind = s.particles;
   if (kind === 'none') return;
-  const gust = wind.gust;
   const fallback = s.sky(0.3);
   for (let tile = 0; tile < tileCount; tile++) {
     const baseX = (tileX[tile] ?? 0) * COLS;
@@ -776,27 +1039,22 @@ function drawParticles(grid: Grid, t: number, s: SeasonSettings): void {
     for (let k = 0; k < s.particleCount; k++) {
       const p = particles[k];
       if (!p) break;
-      const px = p.x + shiftX;
-      const py = p.y + shiftY;
-      if (kind === 'petals') {
-        const x = baseX + ((px + t * 2.5 * p.sp * gust) % COLS);
-        const y = baseY + ((py + t * 0.9 * p.sp + Math.sin(t * 1.7 + p.ph) * 1.2) % ROWS);
+      particleAt(p, kind, t, shiftX, shiftY, spot);
+      // Wrap inside the tile, so a particle's place never depends on screen size.
+      const x = baseX + (spot.x % COLS);
+      const y = baseY + (spot.y % ROWS);
+      if (kind === 'petals' || kind === 'leaves') {
+        if (kind === 'leaves') {
+          // Leaves stay dark and only glow when they pass near the fire.
+          const leaf = mix(LEAVES[p.c % LEAVES.length] ?? STAR, LEAF_SHADE, 0.45);
+          const c = mix(leaf, LEAF_GLOW, fireGlow(x, y, 9) * 0.6);
+          grid.set(x, y, Math.sin(t * 4 + p.ph) > 0 ? '•' : "'", c);
+          continue;
+        }
         const c = PETALS[p.c % PETALS.length] ?? STAR;
         grid.set(x, y, Math.sin(t * 3 + p.ph) > 0 ? '•' : "'", c);
-      } else if (kind === 'leaves') {
-        // Leaves stay dark and only glow when they pass near the fire.
-        const x = baseX + ((px + t * 5 * p.sp * gust) % COLS);
-        const y = baseY + ((py + t * 1.6 * p.sp + Math.sin(t * 2.4 + p.ph) * 2.2) % ROWS);
-        const leaf = mix(LEAVES[p.c % LEAVES.length] ?? STAR, LEAF_SHADE, 0.45);
-        const c = mix(leaf, LEAF_GLOW, fireGlow(x, y, 9) * 0.6);
-        grid.set(x, y, Math.sin(t * 4 + p.ph) > 0 ? '•' : "'", c);
       } else {
-        // Snow with depth: near flakes are bigger and faster, far ones dim and slow.
-        const near = p.sp > 1.15;
-        const x =
-          baseX + ((px + t * (near ? 3.2 : 1.4) * gust * p.sp + Math.sin(t + p.ph) * 0.8) % COLS);
-        const y = baseY + ((py + t * (near ? 3.4 : 1.6) * p.sp) % ROWS);
-        if (near) {
+        if (p.sp > NEAR_SNOW_SP) {
           grid.set(x, y, '•', SNOW);
         } else {
           // Far flakes are half see-through and take on the colour of the
@@ -823,27 +1081,51 @@ export function drawCampsite(grid: Grid, t: number, s: SeasonSettings): Readonly
   updateWind(t, s);
 
   drawSky(grid, s);
-  if (s.milkyWay) drawMilkyWay(grid);
+  if (s.milkyWay > 0) drawMilkyWay(grid, t, s);
   drawStars(grid, t, s);
-  if (s.shootingStars) drawShootingStar(grid, t, s);
+  if (s.shootingStarPeriod > 0) drawShootingStar(grid, t, s);
   if (s.auroraStrength > 0) drawAurora(grid, t, s);
   drawMoon(grid, s);
-  if (s.clouds) drawClouds(grid, t);
+  if (s.clouds) drawClouds(grid, s);
   drawMountains(grid, s);
-  drawPines(grid, t, s);
-  drawBigTrees(grid, t, s);
+  drawPines(grid, s);
+  drawBigTrees(grid, s);
   drawGround(grid, t, s);
-  drawTent(grid, t, s);
+  drawTent(grid, s);
   drawFirelight(grid, t, s);
   drawLogs(grid, s);
   drawFlames(grid, t);
   drawEmbers(grid, t);
-  drawSmoke(grid, t);
-  if (s.fog) drawFog(grid, t);
+  drawSmoke(grid);
+  if (s.fog) drawFog(grid);
   drawFireflies(grid, t, s);
   drawParticles(grid, t, s);
 
   return wind;
+}
+
+// Where flying thing number k is at time t in season s, before wrapping
+// inside its tile: a weather particle, or an ember. Used to check speeds.
+// Returns false when there is no such thing. It updates the shared wind,
+// so never call it in the middle of drawCampsite.
+export function flyingPoint(
+  what: 'particle' | 'ember',
+  k: number,
+  t: number,
+  s: SeasonSettings,
+  out: Point,
+): boolean {
+  updateWind(t, s);
+  if (what === 'ember') {
+    const e = embers[k];
+    if (!e) return false;
+    emberAt(e, t, out);
+    return true;
+  }
+  const p = particles[k];
+  if (!p || s.particles === 'none' || k >= s.particleCount) return false;
+  particleAt(p, s.particles, t, 0, 0, out);
+  return true;
 }
 
 // The status line text for a season, like
@@ -854,6 +1136,8 @@ export function campsiteStatus(t: number, s: SeasonSettings, w: Readonly<Wind>):
   let sky = '';
   if (s.auroraStrength > 0) {
     sky = `aurora ${(s.auroraStrength * (0.7 + 0.3 * Math.sin(t * 0.3))).toFixed(2)}`;
+  } else if (s.milkyWay > 0) {
+    sky = `milky way ${(s.milkyWay * (0.9 + 0.1 * Math.sin(t * 0.2))).toFixed(2)}`;
   } else if (s.moon) {
     sky = `moon ${s.moon.crescent ? 'crescent' : 'full'}`;
   }

@@ -64,15 +64,15 @@ A one-page portfolio with a full-screen night campsite drawn live in coloured bl
 
 - **Look:** chunky block characters (`█ ▓ ▒ ▀ ▄ ▌ ▐`) on a grid designed at 120 by 44 cells that grows to fill the screen, with a small colour ramp for each part of the scene. Dark and realistic for night time, not bright or saturated. No neon green anywhere.
 - **Scene:** an original night campsite. A tent on the right, a bonfire in the middle that lights up the grass and tent, mountains and a pine treeline behind, and a starry sky. Not a copy of any existing artwork.
-- **Wind:** one shared wind value that gusts slowly. It bends the flames, carries embers, smoke and particles, sways the grass and pines, and flutters the tent flap.
+- **Wind:** one shared wind value that gusts slowly. It bends the flames, carries embers, smoke and particles, sways the grass and pines, and flutters the tent flap. Its overall speed is one constant, `WIND_SPEED`, in `src/scene/seasons.ts`. Next to it are speed limits for flying things (petals, leaves, snow, embers), so they stay calm and easy to follow in every season: at most about 2.5 cells per second sideways and 2.5 rows per second falling, and the windiest season's at most 1.5 times any other's.
 - **Content:** intro, experience, projects, education and contact.
-- **Status line:** a small line in the bottom corner that changes with the season, like `~/campsite  winter night  wind 9.9kn  aurora 1.15  embers 40`. Autumn has no aurora, so it shows the moon instead.
+- **Status line:** a small line in the bottom corner that changes with the season, like `~/campsite  winter night  wind 9.9kn  aurora 1.15  embers 40`. Summer shows the Milky Way and autumn shows the moon in place of the aurora.
 
 | Season | Sky | Ground and trees | Moving details |
 | --- | --- | --- | --- |
 | Spring | Pink and violet aurora, crescent moon | Green meadow, blossom tree left of the fire | Petals on the wind, a few fireflies |
-| Summer | Milky Way band, faint teal aurora, the odd shooting star | Tall dark green grass, full pines | Many gold fireflies, a gentle fire |
-| Autumn | Small pale gold moon with surface detail and a soft glow, thin clouds, no aurora | Dark rust trees lit on the side facing the fire, dry brown ground, thin low fog | A few small dark leaves that glow only near the fire, fire leaning hard in the wind |
+| Summer | Milky Way as the centrepiece: bright core, dense cluster of small stars, dark dust lane, soft glowing edges; a shooting star every few seconds; no aurora | Tall dark green grass, full pines | Many gold fireflies, a gentle fire |
+| Autumn | Small pale gold moon with surface detail and a soft glow, thin wispy clouds with silver moonlit edges drifting slowly across the moon, no aurora | Dark rust trees lit on the side facing the fire, dry brown ground, thin low fog | A few small dark leaves that glow only near the fire, the fire leaning furthest of all seasons in the wind |
 | Winter | Strongest teal aurora, dense stars | Dark blue-grey snow with drifts, a thin snow line on the mountain ridges, subtle snow on the pines and tent edges | Snowfall with depth: far flakes dim and slow, near flakes bigger and faster |
 
 The tent, the fire and the layout are identical in every season, so the change on scroll is smooth.

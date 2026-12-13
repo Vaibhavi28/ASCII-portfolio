@@ -34,8 +34,10 @@ export interface SeasonSettings {
   // Aurora strength. 0 turns it off.
   auroraStrength: number;
   moon: Moon | null;
-  milkyWay: boolean;
-  shootingStars: boolean;
+  // Milky Way strength. 0 turns it off.
+  milkyWay: number;
+  // Seconds between shooting stars. 0 turns them off.
+  shootingStarPeriod: number;
   clouds: boolean;
   fog: boolean;
   blossomTree: boolean;
@@ -62,8 +64,8 @@ export const SPRING: SeasonSettings = {
   ground: ramp(['#05090a', '#0e1a12', '#1c3220', '#3a5a2c']),
   auroraStrength: 0.7,
   moon: { x: 96, y: 6, r: 2.2, color: hexToColor('#f3ecff'), crescent: true },
-  milkyWay: false,
-  shootingStars: false,
+  milkyWay: 0,
+  shootingStarPeriod: 0,
   clouds: false,
   fog: false,
   blossomTree: true,
@@ -85,10 +87,10 @@ export const SUMMER: SeasonSettings = {
   mountain: ramp(['#060c16', '#0d1828', '#182740', '#2f405a']),
   pine: ramp(['#010304', '#040a08', '#08140f']),
   ground: ramp(['#04080a', '#0a160f', '#16301c', '#2c4a24']),
-  auroraStrength: 0.25,
+  auroraStrength: 0,
   moon: null,
-  milkyWay: true,
-  shootingStars: true,
+  milkyWay: 1,
+  shootingStarPeriod: 3,
   clouds: false,
   fog: false,
   blossomTree: false,
@@ -112,8 +114,8 @@ export const AUTUMN: SeasonSettings = {
   ground: ramp(['#030303', '#0b0906', '#17110a', '#2a1e10']),
   auroraStrength: 0,
   moon: { x: 94, y: 8, r: 3.4, color: hexToColor('#f4d29a'), crescent: false },
-  milkyWay: false,
-  shootingStars: false,
+  milkyWay: 0,
+  shootingStarPeriod: 0,
   clouds: true,
   fog: true,
   blossomTree: false,
@@ -137,8 +139,8 @@ export const WINTER: SeasonSettings = {
   ground: ramp(['#0a1222', '#16243a', '#283c58', '#4a6280']),
   auroraStrength: 1.15,
   moon: null,
-  milkyWay: false,
-  shootingStars: false,
+  milkyWay: 0,
+  shootingStarPeriod: 0,
   clouds: false,
   fog: false,
   blossomTree: false,
@@ -160,6 +162,28 @@ export const SEASONS: Readonly<Record<SeasonName, SeasonSettings>> = {
   winter: WINTER,
 };
 
+// ---------- wind and motion speed ----------
+
+// How fast everything the wind moves goes: gusts rising and falling, grass,
+// pines, the tent flap, tree rustle, smoke, fog and clouds. 1 is the speed
+// of the reference files; 0.5 is half that. Flame flicker is not affected.
+export const WIND_SPEED = 0.5;
+// How far the flames lean in the wind (the reference leans 1).
+export const FLAME_LEAN = 0.6;
+
+// Speed limits for flying things (petals, leaves, snow, embers), in cells
+// per second, so they stay easy to follow. These do not depend on
+// WIND_SPEED. The windiest season reaches the sideways limit at full gust.
+export const PARTICLE_MAX_SIDEWAYS = 2.5;
+// Flying things use the season's windStrength limited to between 1 and
+// this, so the windiest season's are at most this many times as fast as
+// any other season's.
+export const PARTICLE_WIND_MAX_RATIO = 1.5;
+// Fastest downward speed of petals, leaves and snow, wobble included.
+export const PARTICLE_MAX_FALL = 2.5;
+// Fastest an ember rises from the fire.
+export const EMBER_MAX_RISE = 4;
+
 // Largest counts across all seasons, so the scene can make its lists once.
 export const MAX_STARS = Math.max(...SEASON_NAMES.map((n) => SEASONS[n].stars));
 export const MAX_PARTICLES = Math.max(...SEASON_NAMES.map((n) => SEASONS[n].particleCount));
@@ -177,10 +201,14 @@ export const STAR = hexToColor('#e8eeff');
 export const WARM = hexToColor('#ff9a40');
 export const SNOW = hexToColor('#eef4ff');
 export const SNOW_SPARKLE = hexToColor('#cfe0f2');
-export const MILKY_WAY = hexToColor('#9fb8e8');
+export const MILKY_GLOW = hexToColor('#3a4c78');
+export const MILKY_CORE = hexToColor('#c8c4d8');
+export const MILKY_DUST = hexToColor('#04060c');
+export const MILKY_STARS: readonly Color[] = ['#f2f4ff', '#c4d4ff', '#ffe8c4'].map(hexToColor);
 export const MOON_MARE = hexToColor('#9a8466');
 export const MOON_SHADOW = hexToColor('#2a2418');
-export const CLOUD = hexToColor('#4a2c2a');
+export const CLOUD = hexToColor('#3e2e30');
+export const CLOUD_SILVER = hexToColor('#c4c8d4');
 export const FOG = hexToColor('#4a4a56');
 export const PINE_SNOW_DARK = hexToColor('#101a28');
 export const PINE_SNOW_LIGHT = hexToColor('#1e2c40');
