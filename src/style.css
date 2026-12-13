@@ -8,6 +8,8 @@
   --grey-mid: rgb(160, 166, 172);
   --grey-high: rgb(222, 226, 230);
   --cyan: rgb(120, 210, 230);
+  /* Highlighted phrases. Fixed: the same in every season, never the accent. */
+  --highlight: rgb(255, 130, 180);
   /* Current season's accent. main.ts updates it as the season blends;
      this is spring's, used before the script runs. */
   --accent: rgb(236, 170, 192);
@@ -273,9 +275,49 @@ h3 {
   margin-top: 0.4rem;
 }
 
+/* Small "Source" link to a project's GitHub repo. The GitHub mark stays
+   white (its brand rules); the text and border turn accent on hover/focus. */
+.entry__links {
+  margin: 0.6rem 0 0;
+}
+
+.repo-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 32px;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--grey-low);
+  color: var(--grey-mid);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  text-decoration: none;
+}
+
+.repo-link svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  color: #fff;
+}
+
+.repo-link:hover,
+.repo-link:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .entry__published {
   margin: 0.75rem 0 0;
   font-size: 0.925rem;
+}
+
+/* Highlighted phrases (**text** in content.ts). */
+strong {
+  color: var(--highlight);
+  font-family: var(--sans);
+  font-weight: 600;
+  text-decoration: none;
 }
 
 /* Inline code in bullets, like `solve`. Same text colour as the body, so

@@ -7,8 +7,11 @@
 // Links must start with https:// or mailto: (or be a link to a section,
 // like #publication), or the build stops.
 //
-// In project and job bullets, a word between backticks, like `solve`, is
-// shown as inline code. It is still escaped like all other text.
+// Two markers work in project and job bullets, and in the publication's
+// venue and role lines (anywhere else they stop the build):
+//   **text**  highlights a phrase in pink (at most two per line; use sparingly)
+//   `text`    shows a word as inline code, like `solve`
+// Marked text is still escaped like all other text.
 
 export interface Link {
   label: string;
@@ -42,6 +45,9 @@ export interface Project {
   // A short note shown after the name, like "in progress".
   note?: string;
   link?: Link;
+  // The project's source code. Only https://github.com/Vaibhavi28/<name>
+  // is accepted; it shows as a small "Source" link with the GitHub mark.
+  repo?: string;
   dates: string;
   stack: string[];
   points: string[];
@@ -110,12 +116,13 @@ export const content: Content = {
   projects: [
     {
       name: 'BinExplain',
+      repo: 'https://github.com/Vaibhavi28/binexplain',
       link: { label: 'binexplain.com', href: 'https://binexplain.com' },
       dates: 'March 2026 to Present',
       stack: ['Python', 'FastAPI', 'React', 'GCP', 'AWS', 'Nginx', 'Claude API'],
       points: [
-        'A secure-by-design, browser-based static binary analysis platform that detects 8 vulnerability categories (including buffer overflow, format string, use-after-free, heap spray and ROP gadgets) and 10+ CTF flag formats, with AI-powered, evidence-bounded hints through a multi-provider LLM fallback chain (Groq, Gemini, OpenAI, Claude).',
-        'Built with 3-layer file validation, magic byte verification, rate limiting, and zero binary execution, deployed through FastAPI, Nginx, and Certbot with CI/CD hardening on GCP and AWS.',
+        'A secure-by-design, browser-based static binary analysis platform that detects **8 vulnerability categories** (including buffer overflow, format string, use-after-free, heap spray and ROP gadgets) and 10+ CTF flag formats, with AI-powered, evidence-bounded hints through a multi-provider LLM fallback chain (Groq, Gemini, OpenAI, Claude).',
+        'Built with 3-layer file validation, magic byte verification, rate limiting, and **zero binary execution**, deployed through FastAPI, Nginx, and Certbot with CI/CD hardening on GCP and AWS.',
         'Includes a 24-category security knowledge base that makes binary analysis self-service for CTF players and reverse engineering learners.',
       ],
       published: { label: "Published at ACM SIGCITE '26", href: '#publication' },
@@ -123,24 +130,26 @@ export const content: Content = {
     {
       name: 'BinExplain CLI',
       note: 'in progress',
+      repo: 'https://github.com/Vaibhavi28/binexplain-cli',
       dates: 'October 2026 to Present',
       stack: ['Python', 'radare2/rizin', 'Ghidra headless', 'angr', 'pwntools'],
       points: [
-        'Built BinExplain CLI, a Python command-line tool that automates binary exploitation and reverse engineering for CTF challenges, standing on rizin, angr, pwntools, and Ghidra headless rather than reimplementing analysis engines.',
-        'Designed an exploit-archetype classifier (ret2win, ret2libc, ROP, format-string) achieving 98.4% top-1 accuracy (macro-F1 0.987) across a 63-binary benchmark.',
+        'Built BinExplain CLI, a Python command-line tool that **automates binary exploitation** and reverse engineering for CTF challenges, standing on rizin, angr, pwntools, and Ghidra headless rather than reimplementing analysis engines.',
+        'Designed an exploit-archetype classifier (ret2win, ret2libc, ROP, format-string) achieving **98.4% top-1 accuracy** (macro-F1 0.987) across a 63-binary benchmark.',
         'Implemented an end-to-end autopwn pipeline that performs recon, classifies the challenge, runs dynamic analysis, builds and executes the exploit, and verifies the captured flag, all behind a single `solve` command.',
         'Added leak-based solving (libc/PIE base resolution, one-gadget, angr symbolic fallback) and partial-overwrite ret2win for PIE binaries, with an honesty guard that reports "unsolved: <blocker>" instead of a false success when a challenge is out of scope.',
-        'Backed the tool with a 129-test suite and linting, and a design that separates verified facts from hypotheses and never claims a solve without a real captured flag.',
+        'Backed the tool with a **129-test suite** and linting, and a design that separates verified facts from hypotheses and never claims a solve without a real captured flag.',
       ],
     },
     {
       name: 'RAGnark',
       note: 'open source, in progress',
+      repo: 'https://github.com/Vaibhavi28/RagNark',
       dates: 'April 2026 to Present',
       stack: ['Python', 'RAG', 'LLM', 'MITRE ATLAS'],
       points: [
-        'An open-source AI security auditing tool that tests RAG-based AI systems for prompt injection, data exfiltration, and access control bypass, with probes mapped to MITRE ATLAS technique IDs.',
-        'Sources attack prompts from published research (HackAPrompt, JailbreakBench), filtering 600,000+ candidates down to a validated set, plus 155 hand-built probes validated against real target systems.',
+        'An open-source **AI security auditing** tool that tests RAG-based AI systems for prompt injection, data exfiltration, and access control bypass, with probes mapped to **MITRE ATLAS** technique IDs.',
+        'Sources attack prompts from published research (HackAPrompt, JailbreakBench), filtering **600,000+ candidates** down to a validated set, plus **155 hand-built probes** validated against real target systems.',
       ],
     },
     {
@@ -157,10 +166,10 @@ export const content: Content = {
   publication: {
     title:
       'BinExplain: Artifact-First AI Scaffolding for Novice Binary Exploitation in Capture-the-Flag Education',
-    venue: "ACM SIGCITE '26",
+    venue: "**ACM SIGCITE '26**",
     place: 'Wilmington, NC',
     date: 'November 2026',
-    role: 'First author',
+    role: '**First author**',
     citation:
       "Vaibhavi S. Kathepuri et al. BinExplain: Artifact-First AI Scaffolding for Novice Binary Exploitation in Capture-the-Flag Education. In Proceedings of the 27th ACM Annual Conference on Cybersecurity and Information Technology Education (SIGCITE '26). ACM, Wilmington, NC, USA. November 2026.",
     note: 'Published in the conference proceedings. ACM Digital Library link coming soon.',
@@ -175,9 +184,9 @@ export const content: Content = {
       place: 'State College, PA',
       dates: 'October 2026 to Present',
       points: [
-        'Use Sliver C2 to plant beacons on blue team infrastructure during semester-long red vs. blue competitions against other universities, disrupting their services with no prior knowledge of the environment.',
+        'Use **Sliver C2** to plant beacons on blue team infrastructure during semester-long **red vs. blue** competitions against other universities, disrupting their services with no prior knowledge of the environment.',
         'Pentest internal organizations as part of structured engagements, performing threat modeling to identify attack surfaces and producing findings reports with remediation guidance.',
-        'Practice offensive security daily by solving HackTheBox machines and competing in CTF events, applying binary exploitation, web application attacks, and forensics.',
+        'Practice offensive security daily by solving **HackTheBox** machines and competing in CTF events, applying binary exploitation, web application attacks, and forensics.',
       ],
     },
     {
@@ -186,7 +195,7 @@ export const content: Content = {
       place: 'Mumbai, India',
       dates: 'Aug. 2024 to Jan. 2025',
       points: [
-        'Investigated 10+ cybercrime cases (financial fraud, cryptocurrency scams, IP theft), tracing money trails and analyzing digital evidence, and helped recover about 40% of stolen funds on average.',
+        'Investigated **10+ cybercrime cases** (financial fraud, cryptocurrency scams, IP theft), tracing money trails and analyzing digital evidence, and helped recover **about 40% of stolen funds** on average.',
         'Produced structured investigation and remediation reports, coordinated legal takedowns with law enforcement, and issued cybersecurity awareness advisories.',
       ],
     },
@@ -196,8 +205,8 @@ export const content: Content = {
       place: 'London, UK (Remote)',
       dates: 'June 2024 to Dec. 2024',
       points: [
-        'Developed Python automation scripts for penetration testing workflows, including vulnerability scanning, alert triage, and log parsing.',
-        'Analyzed network traffic with Wireshark to identify data-exfiltration risks, and mapped CVE findings to the OWASP Top 10 and MITRE ATT&CK framework.',
+        'Developed **Python automation** scripts for penetration testing workflows, including vulnerability scanning, alert triage, and log parsing.',
+        'Analyzed network traffic with Wireshark to identify data-exfiltration risks, and mapped CVE findings to the OWASP Top 10 and **MITRE ATT&CK** framework.',
       ],
     },
     {
@@ -206,8 +215,8 @@ export const content: Content = {
       place: 'Mumbai, India',
       dates: 'Feb. 2024 to July 2024',
       points: [
-        'Performed monthly application and cloud security audits for 2 enterprise clients, reviewing firewall configurations, antivirus posture, and cloud backup integrity, and documenting findings with risk ratings and remediation guidance.',
-        'Conducted forensic analysis on 7+ compromised machines using Python scripts to parse logs and retrieve system artifacts, and implemented preventive and detective security controls.',
+        'Performed monthly application and cloud security audits for **2 enterprise clients**, reviewing firewall configurations, antivirus posture, and cloud backup integrity, and documenting findings with risk ratings and remediation guidance.',
+        'Conducted forensic analysis on **7+ compromised machines** using Python scripts to parse logs and retrieve system artifacts, and implemented preventive and detective security controls.',
       ],
     },
   ],

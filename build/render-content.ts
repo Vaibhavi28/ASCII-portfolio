@@ -52,16 +52,63 @@ function section(id: SectionId, ...children: Child[]): Html {
   );
 }
 
-// A word between backticks, like `solve`, becomes inline code. Every part
-// is still plain text, so it is escaped like everything else.
+// Two markers are allowed in bullets and in the publication's venue and
+// role lines, and nowhere else:
+//   **text**  a highlight, shown as <strong> (at most two per line)
+//   `text`    inline code, like `solve`
+// The inside of a marker is plain text, escaped like everything else. No
+// nesting: an unmatched, empty or nested marker stops the build.
+const MAX_HIGHLIGHTS = 2;
+const MARKERS = /\*\*([^*`]*)\*\*|`([^`*]*)`/g;
+const LEFTOVER_MARKER = /\*\*|`/;
+
 function richText(text: string): Child[] {
-  const parts = text.split('`');
-  if (parts.length % 2 === 0) throw new Error(`Unmatched backtick in: ${text}`);
-  return parts.map((part, i) => {
-    if (i % 2 === 0) return part;
-    if (part.trim() === '') throw new Error(`Empty inline code in: ${text}`);
-    return el('code', {}, part);
-  });
+  const out: Child[] = [];
+  let last = 0;
+  let highlights = 0;
+  for (const m of text.matchAll(MARKERS)) {
+    out.push(text.slice(last, m.index));
+    const [whole, strong, code] = m;
+    const inner = strong ?? code ?? '';
+    if (inner.trim() === '') throw new Error(`Empty marker in: ${text}`);
+    if (strong !== undefined) {
+      highlights++;
+      out.push(el('strong', {}, inner));
+    } else {
+      out.push(el('code', {}, inner));
+    }
+    last = m.index + whole.length;
+  }
+  out.push(text.slice(last));
+  if (out.some((part) => typeof part === 'string' && LEFTOVER_MARKER.test(part))) {
+    throw new Error(`Unmatched or nested marker in: ${text}`);
+  }
+  if (highlights > MAX_HIGHLIGHTS) {
+    throw new Error(`More than ${MAX_HIGHLIGHTS} highlights in: ${text}`);
+  }
+  return out;
+}
+
+// Fields that may use markers. Any other text containing ** or a backtick
+// stops the build, so a marker can never show up on the page as is.
+const RICH_FIELDS = [
+  /^projects\.\d+\.points\.\d+$/,
+  /^experience\.\d+\.points\.\d+$/,
+  /^publication\.(venue|role)$/,
+];
+
+function checkMarkers(value: unknown, path: string): void {
+  if (typeof value === 'string') {
+    if (LEFTOVER_MARKER.test(value) && !RICH_FIELDS.some((field) => field.test(path))) {
+      throw new Error(`Markers are not allowed in ${path}: ${value}`);
+    }
+  } else if (Array.isArray(value)) {
+    value.forEach((item, i) => checkMarkers(item, `${path}.${i}`));
+  } else if (value && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      checkMarkers(item, path ? `${path}.${key}` : key);
+    }
+  }
 }
 
 function list(items: readonly string[], className: string): Html {
@@ -124,6 +171,7 @@ function renderProject(p: Project): Html {
       p.dates,
     ),
     el('p', { class: 'stack' }, p.stack.join(' · ')),
+    p.repo ? el('p', { class: 'entry__links' }, renderRepoLink(p.repo)) : null,
     list(p.points, 'points'),
     p.published
       ? el(
@@ -135,11 +183,31 @@ function renderProject(p: Project): Html {
   );
 }
 
+// Repo links may only point at my own GitHub repositories.
+const REPO = /^https:\/\/github\.com\/Vaibhavi28\/([A-Za-z0-9._-]+)$/;
+
+function renderRepoLink(repo: string): Html {
+  const name = REPO.exec(repo)?.[1];
+  if (!name || name === '.' || name === '..') {
+    throw new Error(`Repo links must be https://github.com/Vaibhavi28/<name>: ${repo}`);
+  }
+  return el(
+    'a',
+    {
+      class: 'repo-link',
+      href: repo,
+      'aria-label': `Source code on GitHub: github.com/Vaibhavi28/${name}`,
+    },
+    iconSvg('github', 16),
+    el('span', {}, 'Source'),
+  );
+}
+
 function renderPublication(pub: Publication): Html[] {
   return [
     el('h3', { class: 'entry__title' }, pub.title),
-    el('p', { class: 'meta' }, `${pub.venue} · ${pub.place} · ${pub.date}`),
-    el('p', { class: 'entry__org' }, pub.role),
+    el('p', { class: 'meta' }, ...richText(pub.venue), ` · ${pub.place} · ${pub.date}`),
+    el('p', { class: 'entry__org' }, ...richText(pub.role)),
     el('p', { class: 'publication__citation' }, pub.citation),
     pub.note ? el('p', { class: 'meta publication__note' }, pub.note) : null,
     pub.link ? el('p', {}, el('a', { href: pub.link.href }, pub.link.label)) : null,
@@ -236,6 +304,7 @@ function fill(html: string, marker: string, value: string): string {
 }
 
 export function renderPage(html: string, c: Content = content): string {
+  checkMarkers(c, '');
   let out = fill(
     html,
     'description',

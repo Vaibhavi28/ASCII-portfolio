@@ -130,7 +130,7 @@ Targets: A+ on securityheaders.com and Mozilla Observatory, and zero CSP errors 
 - **Build tool:** Vite with plain TypeScript. No React; the page is simple and speed matters more.
 - **Rendering:** a plain 2D canvas drawing a character grid. No Three.js or any 3D library. The Three.js engine from the first Phase 1 is removed.
 - **Fonts:** JetBrains Mono for the nav, labels and headings, IBM Plex Sans for body text, both self-hosted as woff2 in `public/fonts/` with their OFL licences. Plex uses IBM's own Latin-1 files; JetBrains Mono is trimmed to Latin characters (about 30 KB per weight). Weights: Plex 400 and 600, JetBrains Mono 400 and 700.
-- **Content:** one file, `src/content.ts`, holding every section's text, so I can edit my resume without touching layout code. A small Vite plugin (`build/render-content.ts`) turns it into static HTML at build time, escaping all text and allowing only `https:`, `mailto:` and in-page links.
+- **Content:** one file, `src/content.ts`, holding every section's text, so I can edit my resume without touching layout code. A small Vite plugin (`build/render-content.ts`) turns it into static HTML at build time, escaping all text and allowing only `https:`, `mailto:` and in-page links. In bullets and the publication's venue and role lines, `**text**` marks a highlight (at most two per line, used sparingly) and `` `text` `` marks inline code; markers anywhere else, or unmatched, empty or nested ones, stop the build.
 - **Hosting:** Cloudflare Pages, deployed from the GitHub repo.
 - **Dev environment:** GitHub Codespaces with a `.devcontainer` (Node LTS).
 
@@ -146,12 +146,13 @@ The interface (text, panels, links) stays grey and cyan, with one accent per sea
 | Grey mid | rgb(160, 166, 172) | dates and secondary text |
 | Grey high | rgb(222, 226, 230) | body text |
 | Cyan | rgb(120, 210, 230) | links |
+| Highlight pink | rgb(255, 130, 180) | highlighted phrases in the content, the same in every season (never the accent) |
 | Spring accent | rgb(236, 170, 192) | panel labels in spring |
 | Summer accent | rgb(255, 226, 122) | panel labels in summer |
 | Autumn accent | rgb(229, 140, 88) | panel labels in autumn |
 | Winter accent | rgb(236, 242, 248) | panel labels in winter |
 
-The current season's accent tints the panel path labels and the contact icons on hover and focus. The scene always shows at full brightness (no dimming), so every text colour, including every step of every accent blend, must reach WCAG AA (4.5:1), and icons 3:1, on an 82% panel over the brightest colour the scene can show. The autumn accent was lightened from rgb(214, 120, 70) in Phase 4 to pass this.
+The current season's accent tints the panel path labels and the contact icons on hover and focus. The scene always shows at full brightness (no dimming), so every text colour, including every step of every accent blend, must reach WCAG AA (4.5:1), and icons 3:1, on an 82% panel over the brightest colour the scene can show. This includes highlight pink. Highlight pink must also stay clearly different from the spring accent, so highlights never look like section labels. The autumn accent was lightened from rgb(214, 120, 70) in Phase 4 to pass this.
 
 ## How the scene engine works
 
@@ -228,7 +229,7 @@ Done when: the scene starts on the right season for the date, moves through all 
 - All text lives in `src/content.ts` and is turned into static HTML at build time, so it works with JavaScript off.
 - Sections, each at least one screen tall, in this order. They are not tied to seasons; the season follows its own timer whatever the visitor is reading:
   1. **Intro:** my name, title, city and About Me (two paragraphs), over the bright, full scene.
-  2. **Projects:** BinExplain first, with one line, "Published at ACM SIGCITE '26", linking to the Publication section, then BinExplain CLI, RAGnark and PhishGame.
+  2. **Projects:** BinExplain first, with one line, "Published at ACM SIGCITE '26", linking to the Publication section, then BinExplain CLI, RAGnark and PhishGame. A project can show a small "Source" link with the white GitHub mark; only `https://github.com/Vaibhavi28/...` repo URLs are accepted.
   3. **Publication** (`~/publication`): the paper title, venue (ACM SIGCITE '26, Wilmington, NC, November 2026), first-author status, the full citation, and the ACM DOI link once available.
   4. **Experience:** newest first: CCSO red team, Maharashtra Cyber Police, Deepcytes Cyber Labs, V4WEB Cybersecurity.
   5. **Skills:** grouped (offensive security, AI security, reverse engineering, build, tools).
@@ -265,6 +266,7 @@ Done when: the Lighthouse targets are met on mobile.
 - Add `public/_headers` with the header set from the Security section.
 - Add `public/.well-known/security.txt` and fill in `SECURITY.md`.
 - Connect the custom domain once chosen. Turn on the registrar lock and DNSSEC, and confirm no DNS record points at anything that no longer exists.
+- Make github.com/Vaibhavi28/binexplain-cli public before going live, and confirm every repo link returns 200.
 - Run a final review of the whole codebase for bugs and security issues.
 
 Done when: the live site loads over HTTPS on the custom domain, securityheaders.com and Mozilla Observatory both give it an A+, and the browser console shows no CSP errors.
