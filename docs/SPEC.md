@@ -60,7 +60,7 @@ Full spec: docs/SPEC.md. Read it, including the Security section, before any wor
 
 ## What we are building
 
-A one-page portfolio with a full-screen night campsite drawn live in coloured block characters: a tent, a crackling bonfire, mountains, pines and a night sky. The scene is fixed behind the page. As the visitor scrolls, it moves through four night seasons (spring, summer, autumn, winter), and my resume sections slide over it in dark, readable panels.
+A one-page portfolio with a full-screen night campsite drawn live in coloured block characters: a tent, a crackling bonfire, mountains, pines and a night sky. The scene is fixed behind the page. It opens on the visitor's current season (by their own date), holds each season for about a minute, then blends slowly into the next, looping through four night seasons (spring, summer, autumn, winter). My resume sections scroll over it in dark, readable panels; scrolling does not change the season.
 
 - **Look:** chunky block characters (`█ ▓ ▒ ▀ ▄ ▌ ▐`) on a grid designed at 120 by 44 cells that grows to fill the screen, with a small colour ramp for each part of the scene. Dark and realistic for night time, not bright or saturated. No neon green anywhere.
 - **Scene:** an original night campsite. A tent on the right, a bonfire in the middle that lights up the grass and tent, mountains and a pine treeline behind, and a starry sky. Not a copy of any existing artwork.
@@ -75,7 +75,7 @@ A one-page portfolio with a full-screen night campsite drawn live in coloured bl
 | Autumn | Small pale gold moon with surface detail and a soft glow, thin wispy clouds with silver moonlit edges drifting slowly across the moon, no aurora | Dark rust trees lit on the side facing the fire, dry brown ground, thin low fog | A few small dark leaves that glow only near the fire, the fire leaning furthest of all seasons in the wind |
 | Winter | Strongest teal aurora, dense stars | Dark blue-grey snow with drifts, a thin snow line on the mountain ridges, subtle snow on the pines and tent edges | Snowfall with depth: far flakes dim and slow, near flakes bigger and faster |
 
-The tent, the fire and the layout are identical in every season, so the change on scroll is smooth.
+The tent, the fire and the layout are identical in every season, so the change from one season to the next is smooth.
 
 ## Rules for the build
 
@@ -211,14 +211,17 @@ Done when: the test pattern looks crisp on a laptop and a phone, the built bundl
 
 Done when: each season, shown alone, matches its reference file on a laptop and a phone, with the fire, wind, particles and aurora all moving.
 
-### Phase 3: seasons on scroll
+### Phase 3: seasons on a timer
 
-- Turn the scroll position into a season value from 0 (spring) to 3 (winter). Each season is tied to a section marked `data-season`; it holds steady around that section's centre and blends with the next between sections.
+- Start on the visitor's current season from their local date: March to May spring, June to August summer, September to November autumn, December to February winter.
+- Hold each season for `SEASON_HOLD_SECONDS` (60) and blend into the next over `SEASON_BLEND_SECONDS` (6), looping spring, summer, autumn, winter, spring. Winter blends into spring exactly like the other pairs.
+- The timer pauses while the tab is hidden and carries on where it left off.
+- Scrolling does not change the season.
 - Blend neighbouring seasons: work out both and mix each cell's colours by the blend amount. Particles fade out and in.
-- Keep blends calm: the shown season eases toward the scroll position and never moves faster than `SEASON_BLEND_MAX_RATE`, and the wind and fire strength change more slowly still (`WIND_CHANGE_MAX_RATE`), so the speed limits for flying things hold during blends too. These constants live in `src/scene/seasons.ts`.
+- Keep blends calm: the shown season eases toward the timer and never moves faster than `SEASON_BLEND_MAX_RATE`, and the wind and fire strength change more slowly still (`WIND_CHANGE_MAX_RATE`), so the speed limits for flying things hold during blends too. These constants live in `src/scene/seasons.ts`.
 - The status line text and the accent colour follow the current season. The accent is set with `document.documentElement.style.setProperty('--accent', ...)`, never by writing a style attribute, so it works under the strict CSP.
 
-Done when: scrolling slowly shows all four seasons with smooth changes and no jumps, and scrolling back up reverses it.
+Done when: the scene starts on the right season for the date, moves through all four seasons and back to the start (including winter into spring) with smooth blends and no jumps, and pauses while the tab is hidden.
 
 ### Phase 3.5: click ripple
 
@@ -235,11 +238,11 @@ Done when: ripples spread smoothly from the click point in every season, and cli
 
 ### Phase 4: content layout
 
-- Sections, each at least one screen tall, each marked with `data-season` (spring, summer, autumn, winter) so the scene follows them. These replace the temporary scroll test sections from Phase 3:
-  1. **Intro (spring):** my name and one line about me over the bright, full scene.
-  2. **Experience (summer):** CCSO red team, IA role, IST 564 course reviewer.
-  3. **Projects (autumn):** BinExplain first, then SpecterGrid and RAGnark.
-  4. **Education and contact (winter):** Penn State MS, University of Mumbai B.Tech, GitHub link.
+- Sections, each at least one screen tall. They are not tied to seasons; the season follows its own timer whatever the visitor is reading:
+  1. **Intro:** my name and one line about me over the bright, full scene.
+  2. **Experience:** CCSO red team, IA role, IST 564 course reviewer.
+  3. **Projects:** BinExplain first, then SpecterGrid and RAGnark.
+  4. **Education and contact:** Penn State MS, University of Mumbai B.Tech, GitHub link.
 - Each section sits in a dark panel (about 82% opacity) with a terminal-style label like `~/projects`. Panels alternate left and right on desktop.
 - The scene dims to about 45% brightness once the visitor scrolls past the intro, so text stays easy to read. Dim the whole canvas with CSS opacity, not by darkening scene colours, so dark details don't disappear.
 - Add the status line in the bottom-left corner.
@@ -250,7 +253,7 @@ Done when: every panel passes a WCAG AA contrast check and the content reads fin
 ### Phase 5: phones, accessibility, fallbacks
 
 - Phones: portrait screens already use the smaller fit region (columns 20 to 100, rows 14 to 44, see How the scene engine works), so the fire, tent and left trees stay large enough to read while the grid still fills the screen. Phones also run at 12 fps (already in place) and get fewer particles.
-- `prefers-reduced-motion`: draw one still frame per season and change it on scroll, with no animation.
+- `prefers-reduced-motion`: draw one still frame per season and change it when the season timer moves on, with no animation.
 - No WebGL or JavaScript: show a plain dark background and all content as normal.
 - Keyboard: every link reachable with Tab, with a visible focus ring.
 

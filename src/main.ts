@@ -1,7 +1,7 @@
 // Entry point for the page.
-// Sets up the ASCII campsite backdrop behind the content. The season
-// follows the scroll position: each season holds steady over its section
-// and blends calmly into the next between sections.
+// Sets up the ASCII campsite backdrop behind the content. The scene starts
+// on the visitor's current season and moves through the seasons on a
+// timer, blending calmly from one to the next.
 
 import { blendGrids } from './engine/blend';
 import { hexToColor, lerp, mix, toCss, type Color } from './engine/color';
@@ -19,8 +19,14 @@ import {
   type Wind,
 } from './scene/campsite';
 import { SEASONS, SEASON_NAMES, type SeasonSettings } from './scene/seasons';
-import { createSeasonScroll } from './scroll/season-scroll';
-import { easeSeason, followWind, splitSeason, type SeasonPair } from './scroll/season-value';
+import { createSeasonClock, seasonFromDate } from './seasons/clock';
+import {
+  SEASON_COUNT,
+  easeSeason,
+  followWind,
+  splitSeason,
+  type SeasonPair,
+} from './seasons/value';
 import type { SeasonSwitch } from './dev/season-switch';
 
 const NIGHT_SKY = hexToColor('#03050b');
@@ -31,7 +37,7 @@ const BLEND_EDGE = 0.001;
 const MAX_STEP = 0.1;
 
 function seasonAt(index: number): SeasonSettings {
-  return SEASONS[SEASON_NAMES[index] ?? 'spring'];
+  return SEASONS[SEASON_NAMES[index % SEASON_COUNT] ?? 'spring'];
 }
 
 function startBackdrop(): void {
@@ -57,8 +63,8 @@ function startBackdrop(): void {
   const gridB = new Grid({ cols: COLS, rows: ROWS });
   const grids = [grid, gridA, gridB];
 
-  const scroll = createSeasonScroll();
-  const pair: SeasonPair = { index: 0, amount: 0 };
+  const clock = createSeasonClock(seasonFromDate(new Date()));
+  const pair: SeasonPair = { from: 0, to: 1, amount: 0 };
   // Wind and fire strength in use. They follow the season, but more slowly
   // than the colours, so flying things stay within their speed limits.
   const motion: Motion = { windStrength: 1, fireStrength: 1 };
@@ -80,20 +86,17 @@ function startBackdrop(): void {
   function drawFrame(t: number, dt: number): void {
     lastTime = t;
 
-    if (forced) {
-      seasonValue = SEASON_NAMES.indexOf(forced.name);
-    } else {
-      const target = scroll.target();
-      seasonValue = started ? easeSeason(seasonValue, target, dt) : target;
-    }
+    // Forced seasons (dev only) ease in too, so they stay calm.
+    const target = forced ? SEASON_NAMES.indexOf(forced.name) : clock.advance(dt);
+    seasonValue = started ? easeSeason(seasonValue, target, dt) : target;
     splitSeason(seasonValue, pair);
-    const a = seasonAt(pair.index);
-    const b = seasonAt(pair.index + 1);
+    const a = seasonAt(pair.from);
+    const b = seasonAt(pair.to);
     const k = pair.amount;
 
     const wantWind = lerp(a.windStrength, b.windStrength, k);
     const wantFire = lerp(a.fireStrength, b.fireStrength, k);
-    if (started && !forced) {
+    if (started) {
       motion.windStrength = followWind(motion.windStrength, wantWind, dt);
       motion.fireStrength = followWind(motion.fireStrength, wantFire, dt);
     } else {
@@ -122,7 +125,7 @@ function startBackdrop(): void {
       document.documentElement.style.setProperty('--accent', toCss(accent));
     }
 
-    devSwitch?.onFrame(t, k < 0.5 ? a : b, wind, seasonValue);
+    devSwitch?.onFrame(t, k < 0.5 ? a : b, wind, seasonValue, clock.phase());
   }
 
   // Fits the scene to the canvas: wide screens fit the whole scene, tall
@@ -160,8 +163,22 @@ function startBackdrop(): void {
   if (import.meta.env.DEV) {
     void import('./dev/season-switch').then(({ mountSeasonSwitch }) => {
       devSwitch = mountSeasonSwitch({
-        setForcedSeason: (s) => {
+        setForcedSeason: (s, immediately) => {
           forced = s;
+          // Jump straight there (used for ?season= on load) instead of easing.
+          if (immediately) started = false;
+        },
+        // Back to the timer, starting from the season on screen now, then
+        // straight into the normal blend to the next one.
+        skipToNext: () => {
+          if (forced) clock.setSeason(SEASON_NAMES.indexOf(forced.name));
+          forced = null;
+          clock.skipToNextBlend();
+        },
+        // Back to the timer from a forced season: carry on from that season.
+        resumeTimer: () => {
+          if (forced) clock.setSeason(SEASON_NAMES.indexOf(forced.name));
+          forced = null;
         },
         setFixedTime: (t) => {
           fixedTime = t;
@@ -169,20 +186,6 @@ function startBackdrop(): void {
       });
     });
   }
-
-  // The browser may restore the scroll position after the first frame (on
-  // reload, or coming back from history). Snap to it instead of easing,
-  // so the page never animates on load.
-  window.addEventListener('pageshow', () => {
-    scroll.measure();
-    started = false;
-  });
-
-  // Section positions change when the page changes size.
-  const remeasure = (): void => scroll.measure();
-  remeasure();
-  new ResizeObserver(remeasure).observe(document.body);
-  window.addEventListener('resize', remeasure, { passive: true });
 
   // Lay out again when the canvas changes size or the pixel ratio changes
   // (zoom, or moving to another screen).

@@ -190,15 +190,18 @@ export const PARTICLE_MAX_FALL = 2.5;
 // Fastest an ember rises from the fire.
 export const EMBER_MAX_RISE = 4;
 
-// ---------- seasons on scroll ----------
+// ---------- seasons on a timer ----------
 
-// Between two sections' centres, the share of the way at each end where
-// the season holds steady. The blend happens in the middle.
-export const SEASON_HOLD = 0.25;
-// How softly the shown season follows the scroll, in seconds.
+// The scene starts on the visitor's current season, holds each season for
+// SEASON_HOLD_SECONDS, then blends into the next over SEASON_BLEND_SECONDS,
+// looping spring, summer, autumn, winter, spring.
+export const SEASON_HOLD_SECONDS = 60;
+export const SEASON_BLEND_SECONDS = 6;
+// How softly the shown season follows the timer, in seconds.
 export const SEASON_BLEND_EASE = 0.35;
-// Fastest a blend can move, in seasons per second. A fast scroll or a jump
-// still passes calmly through the seasons in between.
+// Fastest a blend can move, in seasons per second. A timed blend peaks at
+// 1.5 / SEASON_BLEND_SECONDS (0.25 for 6 s), so this only slows blends
+// shorter than about 2.5 s, forced changes and skips.
 export const SEASON_BLEND_MAX_RATE = 0.6;
 // Fastest the wind and fire strength can change between seasons, per
 // second. The wind lags the colours, so embers stay within their limits.
