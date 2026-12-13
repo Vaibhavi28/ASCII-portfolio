@@ -39,6 +39,6 @@
 }
 
 .dev-season-switch__status {
-  color: rgb(120, 210, 230);
+  color: var(--accent, rgb(120, 210, 230));
   white-space: pre;
 }

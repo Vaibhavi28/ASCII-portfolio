@@ -5,6 +5,9 @@
   --grey-low: rgb(60, 64, 70);
   --grey-high: rgb(222, 226, 230);
   --cyan: rgb(120, 210, 230);
+  /* Current season's accent. main.ts updates it as the season blends;
+     this is spring's, used before the script runs. */
+  --accent: rgb(236, 170, 192);
 
   color-scheme: dark;
 }
@@ -48,4 +51,36 @@ body {
   .ascii-canvas {
     transition: none;
   }
+}
+
+/* ---------- TEMPORARY: Phase 3 scroll test sections ----------
+   Tall sections so scrolling can be tested before the real content in
+   Phase 4. Delete this block when the real sections arrive. */
+.scroll-test {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 150vh;
+  padding: 0 8vw;
+}
+
+.scroll-test__label,
+.scroll-test__note {
+  align-self: flex-start;
+  margin: 0;
+  padding: 0.4em 0.8em;
+  background: rgba(11, 12, 14, 0.82);
+}
+
+.scroll-test__label {
+  color: var(--accent);
+  font:
+    600 1.5rem ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+}
+
+.scroll-test__note {
+  color: var(--grey-high);
 }

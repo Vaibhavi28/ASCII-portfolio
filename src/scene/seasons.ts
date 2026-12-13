@@ -53,6 +53,8 @@ export interface SeasonSettings {
   windStrength: number;
   // Pines left of this column are hidden, to make room for the big trees.
   pineMinX: number;
+  // Interface accent for this season (panel labels, status line).
+  accent: Color;
 }
 
 export const SPRING: SeasonSettings = {
@@ -78,6 +80,7 @@ export const SPRING: SeasonSettings = {
   fireStrength: 1,
   windStrength: 1,
   pineMinX: 31,
+  accent: hexToColor('#ecaac0'),
 };
 
 export const SUMMER: SeasonSettings = {
@@ -103,6 +106,7 @@ export const SUMMER: SeasonSettings = {
   fireStrength: 0.85,
   windStrength: 0.6,
   pineMinX: 0,
+  accent: hexToColor('#ffe27a'),
 };
 
 export const AUTUMN: SeasonSettings = {
@@ -128,6 +132,7 @@ export const AUTUMN: SeasonSettings = {
   fireStrength: 1.05,
   windStrength: 1.9,
   pineMinX: 35,
+  accent: hexToColor('#d67846'),
 };
 
 export const WINTER: SeasonSettings = {
@@ -153,6 +158,7 @@ export const WINTER: SeasonSettings = {
   fireStrength: 1,
   windStrength: 1.3,
   pineMinX: 0,
+  accent: hexToColor('#ecf2f8'),
 };
 
 export const SEASONS: Readonly<Record<SeasonName, SeasonSettings>> = {
@@ -183,6 +189,20 @@ export const PARTICLE_WIND_MAX_RATIO = 1.5;
 export const PARTICLE_MAX_FALL = 2.5;
 // Fastest an ember rises from the fire.
 export const EMBER_MAX_RISE = 4;
+
+// ---------- seasons on scroll ----------
+
+// Between two sections' centres, the share of the way at each end where
+// the season holds steady. The blend happens in the middle.
+export const SEASON_HOLD = 0.25;
+// How softly the shown season follows the scroll, in seconds.
+export const SEASON_BLEND_EASE = 0.35;
+// Fastest a blend can move, in seasons per second. A fast scroll or a jump
+// still passes calmly through the seasons in between.
+export const SEASON_BLEND_MAX_RATE = 0.6;
+// Fastest the wind and fire strength can change between seasons, per
+// second. The wind lags the colours, so embers stay within their limits.
+export const WIND_CHANGE_MAX_RATE = 0.1;
 
 // Largest counts across all seasons, so the scene can make its lists once.
 export const MAX_STARS = Math.max(...SEASON_NAMES.map((n) => SEASONS[n].stars));

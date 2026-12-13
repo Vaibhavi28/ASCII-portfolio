@@ -64,6 +64,7 @@ import {
   WIND_SPEED,
   type ParticleKind,
   type SeasonSettings,
+  WIND_CHANGE_MAX_RATE,
 } from './seasons';
 
 // ---------- fixed layout ----------
@@ -475,29 +476,58 @@ export interface Wind {
   // Total of shape over time so far, in seconds at full gust. Particles
   // move by this, so their speed follows the gust but never builds up.
   drift: number;
-  // The season's particle wind, 0 to 1 (1 in the windiest season).
+  // The season's own particle wind for petals, leaves and snow, 0 to 1
+  // (1 in the windiest season). These only exist in their own season.
   particle: number;
+  // The same for embers, but from the shared motion, which changes
+  // gradually between seasons.
+  ember: number;
+  // Wind strength in use (from the shared motion).
+  strength: number;
+}
+
+// The parts of a season that move things: wind and fire strength.
+// When two seasons are blended, both are drawn with the same motion so
+// flames, smoke, pines and grass line up and only colours crossfade.
+// A SeasonSettings object works as a Motion too.
+export interface Motion {
+  windStrength: number;
+  fireStrength: number;
+}
+
+// Flying things use a wind strength limited to 1 to PARTICLE_WIND_MAX_RATIO,
+// so the windiest season's are never more than that many times another's.
+function particleWind(windStrength: number): number {
+  return Math.min(Math.max(windStrength, 1), PARTICLE_WIND_MAX_RATIO) / PARTICLE_WIND_MAX_RATIO;
 }
 
 const GUST_RATE = 0.45;
 const GUST_PEAK = 1.5;
 
-const wind: Wind = { time: 0, value: 0, gust: 0, shape: 0, drift: 0, particle: 0 };
+const wind: Wind = {
+  time: 0,
+  value: 0,
+  gust: 0,
+  shape: 0,
+  drift: 0,
+  particle: 0,
+  ember: 0,
+  strength: 0,
+};
 
-function updateWind(t: number, season: SeasonSettings): void {
+function updateWind(t: number, season: SeasonSettings, motion: Readonly<Motion>): void {
   const k = GUST_RATE * WIND_SPEED;
   wind.time = t * WIND_SPEED;
   wind.value = Math.sin(t * k) * 0.5 + 0.5;
   const raw = 0.6 + wind.value * 0.9;
-  wind.gust = raw * season.windStrength;
+  wind.gust = raw * motion.windStrength;
+  wind.strength = motion.windStrength;
   wind.shape = raw / GUST_PEAK;
   // raw = 1.05 + 0.45 sin(kt), so its total over time has an exact formula.
   const swing = k > 1e-9 ? (0.45 * (1 - Math.cos(t * k))) / k : 0;
   wind.drift = (1.05 * t + swing) / GUST_PEAK;
-  // Flying things use the season's wind limited to 1 to PARTICLE_WIND_MAX_RATIO,
-  // so the windiest season's are never more than that many times another's.
-  wind.particle =
-    Math.min(Math.max(season.windStrength, 1), PARTICLE_WIND_MAX_RATIO) / PARTICLE_WIND_MAX_RATIO;
+  wind.particle = particleWind(season.windStrength);
+  wind.ember = particleWind(motion.windStrength);
 }
 
 // ---------- flying things: speeds within the limits in seasons.ts ----------
@@ -526,10 +556,12 @@ const EMBER_MAX_RATE = EMBER_MAX_RISE / EMBER_RISE_ROWS;
 // The carry speed is this times the life rate, plus a small part from the
 // gust changing, so the total stays under the sideways limit.
 const GUST_SHAPE_MAX_CHANGE = (0.45 * GUST_RATE * WIND_SPEED) / GUST_PEAK;
+// Fastest the embers' wind factor can change while seasons blend.
+const EMBER_WIND_MAX_CHANGE = WIND_CHANGE_MAX_RATE / PARTICLE_WIND_MAX_RATIO;
 const EMBER_CARRY = Math.max(
   0,
   (PARTICLE_MAX_SIDEWAYS - EMBER_WOBBLE_AMP * EMBER_WOBBLE_RATE) /
-    (EMBER_MAX_RATE + GUST_SHAPE_MAX_CHANGE),
+    (EMBER_MAX_RATE + GUST_SHAPE_MAX_CHANGE + EMBER_WIND_MAX_CHANGE),
 );
 
 // ---------- helpers ----------
@@ -883,7 +915,7 @@ function drawTent(grid: Grid, s: SeasonSettings): void {
   grid.set(TX, 26, '▀', TENT(0.3));
 }
 
-function drawFirelight(grid: Grid, t: number, s: SeasonSettings): void {
+function drawFirelight(grid: Grid, t: number, motion: Readonly<Motion>): void {
   const { x0, x1, y0, y1 } = view;
   const flicker = Math.sin(t * 13);
   const left = Math.max(x0, FX - FIRELIGHT_REACH);
@@ -892,7 +924,9 @@ function drawFirelight(grid: Grid, t: number, s: SeasonSettings): void {
     for (let x = left; x < right; x++) {
       const d = Math.hypot((x - FX) / 2.1, y - FY);
       const k =
-        Math.exp(-d / 7) * (0.75 + 0.25 * Math.sin(t * 9 + x * 0.3) * flicker) * s.fireStrength;
+        Math.exp(-d / 7) *
+        (0.75 + 0.25 * Math.sin(t * 9 + x * 0.3) * flicker) *
+        motion.fireStrength;
       if (k < 0.03) continue;
       tint(grid, cell(x, y), WARM, clamp(k * 0.8), clamp(k * 0.55));
     }
@@ -937,7 +971,7 @@ function emberAt(e: Ember, t: number, out: Point): number {
   out.x =
     FX +
     e.dx * 2 +
-    life * EMBER_CARRY * wind.shape * wind.particle +
+    life * EMBER_CARRY * wind.shape * wind.ember +
     Math.sin(t * EMBER_WOBBLE_RATE + e.ph * 20) * EMBER_WOBBLE_AMP;
   return life;
 }
@@ -1074,11 +1108,17 @@ function drawParticles(grid: Grid, t: number, s: SeasonSettings): void {
 
 // Draws one frame of the campsite for season s at time t (in seconds).
 // The grid can be any size; its origin says where scene (0, 0) sits.
+// motion sets the wind and fire strength; it defaults to the season's own.
 // Returns the shared wind for this frame.
-export function drawCampsite(grid: Grid, t: number, s: SeasonSettings): Readonly<Wind> {
+export function drawCampsite(
+  grid: Grid,
+  t: number,
+  s: SeasonSettings,
+  motion: Readonly<Motion> = s,
+): Readonly<Wind> {
   prepareIfNeeded(grid);
   grid.clear();
-  updateWind(t, s);
+  updateWind(t, s, motion);
 
   drawSky(grid, s);
   if (s.milkyWay > 0) drawMilkyWay(grid, t, s);
@@ -1092,7 +1132,7 @@ export function drawCampsite(grid: Grid, t: number, s: SeasonSettings): Readonly
   drawBigTrees(grid, s);
   drawGround(grid, t, s);
   drawTent(grid, s);
-  drawFirelight(grid, t, s);
+  drawFirelight(grid, t, motion);
   drawLogs(grid, s);
   drawFlames(grid, t);
   drawEmbers(grid, t);
@@ -1114,8 +1154,9 @@ export function flyingPoint(
   t: number,
   s: SeasonSettings,
   out: Point,
+  motion: Readonly<Motion> = s,
 ): boolean {
-  updateWind(t, s);
+  updateWind(t, s, motion);
   if (what === 'ember') {
     const e = embers[k];
     if (!e) return false;
@@ -1132,7 +1173,7 @@ export function flyingPoint(
 // "~/campsite   winter night   wind 9.9kn   aurora 1.15   embers 40".
 // Seasons without aurora show the moon instead.
 export function campsiteStatus(t: number, s: SeasonSettings, w: Readonly<Wind>): string {
-  const knots = (3 + w.value * 6 * s.windStrength).toFixed(1);
+  const knots = (3 + w.value * 6 * w.strength).toFixed(1);
   let sky = '';
   if (s.auroraStrength > 0) {
     sky = `aurora ${(s.auroraStrength * (0.7 + 0.3 * Math.sin(t * 0.3))).toFixed(2)}`;

@@ -213,9 +213,10 @@ Done when: each season, shown alone, matches its reference file on a laptop and 
 
 ### Phase 3: seasons on scroll
 
-- Turn the scroll position into a season value from 0 (spring) to 3 (winter).
+- Turn the scroll position into a season value from 0 (spring) to 3 (winter). Each season is tied to a section marked `data-season`; it holds steady around that section's centre and blends with the next between sections.
 - Blend neighbouring seasons: work out both and mix each cell's colours by the blend amount. Particles fade out and in.
-- The status line text and the accent colour follow the current season.
+- Keep blends calm: the shown season eases toward the scroll position and never moves faster than `SEASON_BLEND_MAX_RATE`, and the wind and fire strength change more slowly still (`WIND_CHANGE_MAX_RATE`), so the speed limits for flying things hold during blends too. These constants live in `src/scene/seasons.ts`.
+- The status line text and the accent colour follow the current season. The accent is set with `document.documentElement.style.setProperty('--accent', ...)`, never by writing a style attribute, so it works under the strict CSP.
 
 Done when: scrolling slowly shows all four seasons with smooth changes and no jumps, and scrolling back up reverses it.
 
@@ -234,7 +235,7 @@ Done when: ripples spread smoothly from the click point in every season, and cli
 
 ### Phase 4: content layout
 
-- Sections, each at least one screen tall:
+- Sections, each at least one screen tall, each marked with `data-season` (spring, summer, autumn, winter) so the scene follows them. These replace the temporary scroll test sections from Phase 3:
   1. **Intro (spring):** my name and one line about me over the bright, full scene.
   2. **Experience (summer):** CCSO red team, IA role, IST 564 course reviewer.
   3. **Projects (autumn):** BinExplain first, then SpecterGrid and RAGnark.
