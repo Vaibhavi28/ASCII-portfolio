@@ -189,6 +189,9 @@ export const PARTICLE_WIND_MAX_RATIO = 1.5;
 export const PARTICLE_MAX_FALL = 2.5;
 // Fastest an ember rises from the fire.
 export const EMBER_MAX_RISE = 4;
+// Phones draw only this share of the weather particles and embers, to save
+// power. The particle lists are fixed, so it is always the same subset.
+export const PHONE_PARTICLE_SHARE = 0.6;
 
 // ---------- seasons on a timer ----------
 

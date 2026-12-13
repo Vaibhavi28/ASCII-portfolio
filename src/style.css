@@ -73,6 +73,30 @@ a:hover {
   outline-offset: 3px;
 }
 
+/* First Tab stop: hidden until focused, then shown above the nav bar. */
+.skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 10;
+  padding: 0.5rem 0.9rem;
+  background: var(--bg);
+  border: 1px solid var(--cyan);
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+/* The skip link's target. It only takes focus from the skip link, so it
+   needs no ring of its own. */
+main:focus {
+  outline: none;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -143,8 +167,13 @@ a:hover {
 .site-nav__links {
   display: flex;
   gap: 1.25rem;
-  margin: 0 0 0 auto;
-  padding: 0;
+  /* The list scrolls sideways on narrow screens, which clips anything
+     outside it: the padding leaves room for each link's focus ring. */
+  margin: 0 -6px 0 auto;
+  padding: 6px;
+  /* When Tab scrolls a link into view, stop short of the edge so its ring
+     still shows. */
+  scroll-padding-inline: 6px;
   /* On narrow screens the links scroll sideways instead of wrapping. */
   overflow-x: auto;
   white-space: nowrap;
@@ -188,6 +217,23 @@ a:hover {
   .panel {
     padding: 2rem 2.25rem;
   }
+
+  /* The intro sits beside the campfire instead of over it: as wide as the
+     room left of the fire allows (main.ts sets --fire-left from the real
+     scene layout), between 24rem and 42rem. Below about 1200px wide the
+     24rem floor means it partly covers the fire. */
+  .section--intro {
+    padding-left: 2rem;
+  }
+
+  .panel--intro {
+    max-width: clamp(24rem, calc(var(--fire-left, 100vw) - 3.5rem), 42rem);
+  }
+}
+
+/* The name fits the intro panel's width on two lines at most. */
+.panel--intro {
+  container-type: inline-size;
 }
 
 .panel__label {
@@ -208,7 +254,9 @@ h3 {
 .intro__name {
   margin: 0 0 0.5rem;
   color: var(--grey-high);
+  /* Older browsers without container units use the first line. */
   font-size: clamp(1.75rem, 5vw, 2.75rem);
+  font-size: clamp(1.5rem, 10.5cqi, 2.75rem);
   font-weight: 700;
 }
 

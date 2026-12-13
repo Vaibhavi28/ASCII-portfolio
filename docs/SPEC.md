@@ -162,7 +162,7 @@ Think of it as a mosaic: the screen is a grid of tiles, and every frame the code
 2. Each frame, the scene layers paint into the grid from back to front: sky, aurora or moon, mountains, trees, ground, tent, firelight, fire, embers, smoke, then weather particles.
 3. Each layer picks colours from small colour ramps (3 to 6 hex colours blended by a 0 to 1 value) and uses value noise for natural texture and movement.
 4. Light is added by blending. Firelight, moon glow and aurora mix cells toward their colour based on distance; they never paint over shapes.
-5. The painter draws the grid on a canvas. Full and half blocks become filled rectangles, shade blocks become see-through rectangles, and other characters are drawn as text. A character placed on top of a block keeps that block's colour as its background.
+5. The painter draws the grid on a canvas. Full and half blocks become filled rectangles, shade blocks become see-through rectangles, and other characters are drawn as text. A character placed on top of a block keeps that block's colour as its background. Only cells that changed since the last frame are repainted; each cell is painted from scratch and text is clipped to its cell, so the picture is the same as a full repaint.
 6. Framing, worked out again on every resize (`src/engine/layout.ts`):
    - Pick a fit region: the full 120 by 44 scene on screens wider than tall, and columns 20 to 100, rows 14 to 44 on screens taller than wide.
    - Pick the biggest cell size that fits that region entirely on screen. Cells are whole device pixels, with height about 1.7 times width. The canvas is sized for high-DPI screens.
@@ -245,10 +245,11 @@ Done when: every panel passes a WCAG AA contrast check over every season and ble
 
 ### Phase 5: phones, accessibility, fallbacks
 
-- Phones: portrait screens already use the smaller fit region (columns 20 to 100, rows 14 to 44, see How the scene engine works), so the fire, tent and left trees stay large enough to read while the grid still fills the screen. Phones also run at 12 fps (already in place) and get fewer particles.
-- `prefers-reduced-motion`: draw one still frame per season and change it when the season timer moves on, with no animation.
-- No WebGL or JavaScript: show a plain dark background and all content as normal.
-- Keyboard: every link reachable with Tab, with a visible focus ring.
+- Phones: portrait screens already use the smaller fit region (columns 20 to 100, rows 14 to 44, see How the scene engine works), so the fire, tent and left trees stay large enough to read while the grid still fills the screen. Phones (coarse pointer) also run at 12 fps and draw only `PHONE_PARTICLE_SHARE` (60%) of the weather particles and embers, always the same subset.
+- `prefers-reduced-motion`: show one still frame of the visitor's current season (from their date) and do not cycle seasons at all: no animation, no timer, no season changes. If the setting is turned off while the page is open, the normal timer starts from that season; if it is turned on, the scene stops on the season showing.
+- No 2D canvas or no JavaScript: show the plain dark page background and all content as normal (the content is static HTML).
+- Keyboard: a "Skip to content" link is the first Tab stop (hidden until focused). Every link is reachable with Tab and shows a visible focus ring that is never clipped.
+- Mid-size screens: the intro panel sits beside the campfire, as wide as the room left of the fire allows (from the real scene layout, via a `--fire-left` CSS variable), between 24rem and 42rem. From about 1200px wide the fire and tent stay fully visible; below that the 24rem minimum partly covers the fire, which is accepted.
 
 Done when: the site works on a mid-range Android phone without heating up or stuttering, and works with reduced motion turned on.
 
@@ -267,6 +268,7 @@ Done when: the Lighthouse targets are met on mobile.
 - Add `public/.well-known/security.txt` and fill in `SECURITY.md`.
 - Connect the custom domain once chosen. Turn on the registrar lock and DNSSEC, and confirm no DNS record points at anything that no longer exists.
 - Make github.com/Vaibhavi28/binexplain-cli public before going live, and confirm every repo link returns 200.
+- Verify smoothness on a real mid-range Android phone before launch. In Phase 5 the headless check (CPU slowed 4x) held 12 fps but logged long tasks over 50 ms, mostly from canvas drawing without a GPU.
 - Run a final review of the whole codebase for bugs and security issues.
 
 Done when: the live site loads over HTTPS on the custom domain, securityheaders.com and Mozilla Observatory both give it an A+, and the browser console shows no CSP errors.

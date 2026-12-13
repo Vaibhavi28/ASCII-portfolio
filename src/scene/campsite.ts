@@ -85,6 +85,9 @@ export const LANDSCAPE_FIT: FitRegion = { col0: 0, col1: COLS, row0: 0, row1: RO
 export const PORTRAIT_FIT: FitRegion = { col0: 20, col1: 100, row0: 14, row1: ROWS };
 
 export const EMBER_COUNT = 40;
+// Left edge of the logs and flames, in scene columns. The page uses it to
+// keep the intro panel beside the fire on mid-size screens.
+export const FIRE_LEFT_COL = FX - 6;
 // Stars in the reference only appear in the top 24 rows.
 const STAR_ROWS = 24;
 // The aurora, moon glow and Milky Way fade out over this many rows above
@@ -976,8 +979,16 @@ function emberAt(e: Ember, t: number, out: Point): number {
   return life;
 }
 
-function drawEmbers(grid: Grid, t: number): void {
-  for (const e of embers) {
+// How many of a list to draw, for a share of 0 to 1 (see PHONE_PARTICLE_SHARE).
+export function sharedCount(total: number, share: number): number {
+  return Math.round(total * clamp(share));
+}
+
+function drawEmbers(grid: Grid, t: number, share: number): void {
+  const count = sharedCount(EMBER_COUNT, share);
+  for (let k = 0; k < count; k++) {
+    const e = embers[k];
+    if (!e) break;
     const life = emberAt(e, t, spot);
     if (life >= 0.9) continue;
     grid.set(spot.x, spot.y, life < 0.4 ? '•' : '·', FIRE(clamp(0.95 - life)));
@@ -1061,16 +1072,17 @@ function particleAt(
   out.y = p.y + sy + t * LEAF_FALL_BUDGET * speed + bob;
 }
 
-function drawParticles(grid: Grid, t: number, s: SeasonSettings): void {
+function drawParticles(grid: Grid, t: number, s: SeasonSettings, share: number): void {
   const kind = s.particles;
   if (kind === 'none') return;
+  const count = sharedCount(s.particleCount, share);
   const fallback = s.sky(0.3);
   for (let tile = 0; tile < tileCount; tile++) {
     const baseX = (tileX[tile] ?? 0) * COLS;
     const baseY = (tileY[tile] ?? 0) * ROWS;
     const shiftX = tileShiftX[tile] ?? 0;
     const shiftY = tileShiftY[tile] ?? 0;
-    for (let k = 0; k < s.particleCount; k++) {
+    for (let k = 0; k < count; k++) {
       const p = particles[k];
       if (!p) break;
       particleAt(p, kind, t, shiftX, shiftY, spot);
@@ -1109,12 +1121,15 @@ function drawParticles(grid: Grid, t: number, s: SeasonSettings): void {
 // Draws one frame of the campsite for season s at time t (in seconds).
 // The grid can be any size; its origin says where scene (0, 0) sits.
 // motion sets the wind and fire strength; it defaults to the season's own.
+// particleShare draws only part of the weather particles and embers
+// (phones use PHONE_PARTICLE_SHARE).
 // Returns the shared wind for this frame.
 export function drawCampsite(
   grid: Grid,
   t: number,
   s: SeasonSettings,
   motion: Readonly<Motion> = s,
+  particleShare = 1,
 ): Readonly<Wind> {
   prepareIfNeeded(grid);
   grid.clear();
@@ -1135,11 +1150,11 @@ export function drawCampsite(
   drawFirelight(grid, t, motion);
   drawLogs(grid, s);
   drawFlames(grid, t);
-  drawEmbers(grid, t);
+  drawEmbers(grid, t, particleShare);
   drawSmoke(grid);
   if (s.fog) drawFog(grid);
   drawFireflies(grid, t, s);
-  drawParticles(grid, t, s);
+  drawParticles(grid, t, s, particleShare);
 
   return wind;
 }

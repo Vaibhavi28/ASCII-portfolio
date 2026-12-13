@@ -2,6 +2,10 @@
 // Sets up the ASCII campsite backdrop behind the content. The scene starts
 // on the visitor's current season and moves through the seasons on a
 // timer, blending calmly from one to the next.
+//
+// With prefers-reduced-motion, it shows one still frame of the current
+// season instead: no animation, no timer, no season changes. Turning the
+// setting off while the page is open starts the timer from that season.
 
 import { blendGrids } from './engine/blend';
 import { hexToColor, lerp, mix, toCss, type Color } from './engine/color';
@@ -11,6 +15,7 @@ import { computeLayout } from './engine/layout';
 import { Painter } from './engine/painter';
 import {
   COLS,
+  FIRE_LEFT_COL,
   LANDSCAPE_FIT,
   PORTRAIT_FIT,
   ROWS,
@@ -18,7 +23,7 @@ import {
   type Motion,
   type Wind,
 } from './scene/campsite';
-import { SEASONS, SEASON_NAMES, type SeasonSettings } from './scene/seasons';
+import { PHONE_PARTICLE_SHARE, SEASONS, SEASON_NAMES, type SeasonSettings } from './scene/seasons';
 import { createSeasonClock, seasonFromDate } from './seasons/clock';
 import {
   SEASON_COUNT,
@@ -35,6 +40,9 @@ const LAYOUT_OPTIONS = { cellAspect: 1.7, maxCols: 400, maxRows: 220 };
 const BLEND_EDGE = 0.001;
 // Longest time step for easing, so a paused tab resumes smoothly.
 const MAX_STEP = 0.1;
+// The moment shown as the still frame with reduced motion: the fire is
+// lit and the particles are spread across the sky.
+const STILL_TIME = 12;
 
 function seasonAt(index: number): SeasonSettings {
   return SEASONS[SEASON_NAMES[index % SEASON_COUNT] ?? 'spring'];
@@ -55,8 +63,11 @@ function startBackdrop(): void {
   }
   const painter: Painter = created;
 
-  // Phones get a lower frame rate (and fewer particles in Phase 5).
+  // Phones get a lower frame rate and fewer particles.
   const isPhone = window.matchMedia('(pointer: coarse)').matches;
+  const particleShare = isPhone ? PHONE_PARTICLE_SHARE : 1;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let still = reducedMotion.matches;
   // The painted grid, plus one for each of the two seasons being blended.
   const grid = new Grid({ cols: COLS, rows: ROWS });
   const gridA = new Grid({ cols: COLS, rows: ROWS });
@@ -64,6 +75,8 @@ function startBackdrop(): void {
   const grids = [grid, gridA, gridB];
 
   const clock = createSeasonClock(seasonFromDate(new Date()));
+  // The season shown as a still frame with reduced motion.
+  let stillSeason = Math.round(clock.value()) % SEASON_COUNT;
   const pair: SeasonPair = { from: 0, to: 1, amount: 0 };
   // Wind and fire strength in use. They follow the season, but more slowly
   // than the colours, so flying things stay within their speed limits.
@@ -86,8 +99,12 @@ function startBackdrop(): void {
   function drawFrame(t: number, dt: number): void {
     lastTime = t;
 
-    // Forced seasons (dev only) ease in too, so they stay calm.
-    const target = forced ? SEASON_NAMES.indexOf(forced.name) : clock.advance(dt);
+    // Forced seasons (dev only) ease in too, so they stay calm. A still
+    // frame never moves the timer.
+    let target: number;
+    if (forced) target = SEASON_NAMES.indexOf(forced.name);
+    else if (still) target = stillSeason;
+    else target = clock.advance(dt);
     seasonValue = started ? easeSeason(seasonValue, target, dt) : target;
     splitSeason(seasonValue, pair);
     const a = seasonAt(pair.from);
@@ -107,12 +124,12 @@ function startBackdrop(): void {
 
     let wind: Readonly<Wind>;
     if (k < BLEND_EDGE) {
-      wind = drawCampsite(grid, t, a, motion);
+      wind = drawCampsite(grid, t, a, motion, particleShare);
     } else if (k > 1 - BLEND_EDGE) {
-      wind = drawCampsite(grid, t, b, motion);
+      wind = drawCampsite(grid, t, b, motion, particleShare);
     } else {
-      drawCampsite(gridA, t, a, motion);
-      wind = drawCampsite(gridB, t, b, motion);
+      drawCampsite(gridA, t, a, motion, particleShare);
+      wind = drawCampsite(gridB, t, b, motion, particleShare);
       blendGrids(grid, gridA, gridB, k, NIGHT_SKY);
     }
     painter.paint(grid);
@@ -140,9 +157,29 @@ function startBackdrop(): void {
       g.setOrigin(layout.originX, layout.originY);
     }
     painter.setLayout(layout);
+    // Where the fire starts on screen, in CSS pixels, so the intro panel
+    // can stay beside it (see .panel--intro). setProperty works under the
+    // strict CSP.
+    const dpr = painter.width / Math.max(1, canvas.clientWidth);
+    const fireLeft = (layout.offsetX + (FIRE_LEFT_COL + layout.originX) * layout.cellW) / dpr;
+    document.documentElement.style.setProperty('--fire-left', `${Math.round(fireLeft)}px`);
     // Resizing clears the canvas, so draw a fresh frame straight away,
     // even while paused, without moving the season on.
     drawFrame(lastTime, 0);
+  }
+
+  function markReady(): void {
+    if (shown) return;
+    shown = true;
+    canvas.classList.add('is-ready');
+  }
+
+  // Reduced motion: one still frame of stillSeason, drawn again only when
+  // the screen size changes (relayout) or a dev control changes it.
+  function drawStill(): void {
+    started = false;
+    drawFrame(fixedTime ?? STILL_TIME, 0);
+    markReady();
   }
 
   const loop = createLoop({
@@ -151,11 +188,26 @@ function startBackdrop(): void {
       const step = lastElapsed < 0 ? 0 : elapsed - lastElapsed;
       lastElapsed = elapsed;
       drawFrame(fixedTime ?? elapsed, Math.min(MAX_STEP, Math.max(0, step)));
-      if (!shown) {
-        shown = true;
-        canvas.classList.add('is-ready');
-      }
+      markReady();
     },
+  });
+
+  // Follows the reduced motion setting while the page is open.
+  reducedMotion.addEventListener('change', () => {
+    if (reducedMotion.matches === still) return;
+    still = reducedMotion.matches;
+    if (still) {
+      // Stop on the season showing now (the nearer one mid-blend).
+      loop.stop();
+      stillSeason = Math.round(seasonValue) % SEASON_COUNT;
+      drawStill();
+    } else {
+      // Carry on with the timer from the season that was showing.
+      clock.setSeason(stillSeason);
+      started = false;
+      lastElapsed = -1;
+      loop.start();
+    }
   });
 
   // Vite replaces import.meta.env.DEV with false in the production build,
@@ -167,6 +219,7 @@ function startBackdrop(): void {
           forced = s;
           // Jump straight there (used for ?season= on load) instead of easing.
           if (immediately) started = false;
+          if (still) drawStill();
         },
         // Back to the timer, starting from the season on screen now, then
         // straight into the normal blend to the next one.
@@ -174,14 +227,17 @@ function startBackdrop(): void {
           if (forced) clock.setSeason(SEASON_NAMES.indexOf(forced.name));
           forced = null;
           clock.skipToNextBlend();
+          if (still) drawStill();
         },
         // Back to the timer from a forced season: carry on from that season.
         resumeTimer: () => {
           if (forced) clock.setSeason(SEASON_NAMES.indexOf(forced.name));
           forced = null;
+          if (still) drawStill();
         },
         setFixedTime: (t) => {
           fixedTime = t;
+          if (still) drawStill();
         },
       });
     });
@@ -189,11 +245,13 @@ function startBackdrop(): void {
 
   // Lay out again when the canvas changes size or the pixel ratio changes
   // (zoom, or moving to another screen).
+  if (still) lastTime = STILL_TIME;
   relayout();
   new ResizeObserver(relayout).observe(canvas);
   watchPixelRatio(relayout);
 
-  loop.start();
+  if (still) drawStill();
+  else loop.start();
 }
 
 // Calls back whenever devicePixelRatio changes. A media query only matches
@@ -210,4 +268,19 @@ function watchPixelRatio(onChange: () => void): void {
   );
 }
 
+// On narrow screens the nav links scroll sideways. The browser leaves a
+// focused link where it is if any of it shows, which can cut off its focus
+// ring, so bring the whole link into view (the list's scroll-padding keeps
+// room for the ring).
+function keepFocusedNavLinkInView(): void {
+  const list = document.querySelector('.site-nav__links');
+  if (!list) return;
+  list.addEventListener('focusin', (event) => {
+    if (event.target instanceof HTMLElement) {
+      event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  });
+}
+
+keepFocusedNavLinkInView();
 startBackdrop();
