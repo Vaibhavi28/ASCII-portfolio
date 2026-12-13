@@ -1,14 +1,18 @@
 // Entry point for the page.
-// Sets up the ASCII backdrop canvas behind the content.
-// For Phase 1 it draws a test pattern; the campsite scene replaces it in Phase 2.
+// Sets up the ASCII campsite backdrop behind the content.
+// Until Phase 3 adds seasons on scroll, production always shows spring.
 
 import { hexToColor } from './engine/color';
 import { Grid } from './engine/grid';
 import { createLoop } from './engine/loop';
+import { computeLayout } from './engine/layout';
 import { Painter } from './engine/painter';
-import { drawTestPattern } from './test-pattern';
+import { COLS, LANDSCAPE_FIT, PORTRAIT_FIT, ROWS, drawCampsite } from './scene/campsite';
+import { SPRING, type SeasonSettings } from './scene/seasons';
+import type { SeasonSwitch } from './dev/season-switch';
 
 const NIGHT_SKY = hexToColor('#03050b');
+const LAYOUT_OPTIONS = { cellAspect: 1.7, maxCols: 400, maxRows: 220 };
 
 function startBackdrop(): void {
   const canvas = document.createElement('canvas');
@@ -17,24 +21,50 @@ function startBackdrop(): void {
   canvas.setAttribute('aria-hidden', 'true');
   document.body.prepend(canvas);
 
-  const painter = Painter.create(canvas, { background: NIGHT_SKY });
-  if (!painter) {
+  const created = Painter.create(canvas, { background: NIGHT_SKY });
+  if (!created) {
     // No 2D canvas: keep the plain dark background.
     canvas.remove();
     return;
   }
+  const painter: Painter = created;
 
-  // Phones get a lower frame rate (and fewer columns in Phase 5).
+  // Phones get a lower frame rate (and fewer particles in Phase 5).
   const isPhone = window.matchMedia('(pointer: coarse)').matches;
-  const grid = new Grid({ cols: 120, rows: 44 });
+  const grid = new Grid({ cols: COLS, rows: ROWS });
+  let season: SeasonSettings = SPRING;
+  // Set only by the dev switch, to freeze time for comparisons.
+  let fixedTime: number | null = null;
+  let devSwitch: SeasonSwitch | null = null;
   let shown = false;
+  let lastTime = 0;
+
+  function drawFrame(t: number): void {
+    lastTime = t;
+    const wind = drawCampsite(grid, t, season);
+    painter.paint(grid);
+    devSwitch?.onFrame(t, season, wind);
+  }
+
+  // Fits the scene to the canvas: wide screens fit the whole scene, tall
+  // screens fit the fire, tent and trees. The grid then grows to fill the
+  // screen. Only does work when the canvas size actually changed.
+  function relayout(): void {
+    if (!painter.measure()) return;
+    const fit = painter.height > painter.width ? PORTRAIT_FIT : LANDSCAPE_FIT;
+    const layout = computeLayout(painter.width, painter.height, fit, LAYOUT_OPTIONS);
+    grid.resize(layout.cols, layout.rows);
+    grid.setOrigin(layout.originX, layout.originY);
+    painter.setLayout(layout);
+    // Resizing clears the canvas, so draw a fresh frame straight away,
+    // even while paused.
+    drawFrame(lastTime);
+  }
 
   const loop = createLoop({
     maxFps: isPhone ? 12 : 20,
     onFrame: (elapsed) => {
-      grid.clear();
-      drawTestPattern(grid, elapsed);
-      painter.paint(grid);
+      drawFrame(fixedTime ?? elapsed);
       if (!shown) {
         shown = true;
         canvas.classList.add('is-ready');
@@ -42,11 +72,26 @@ function startBackdrop(): void {
     },
   });
 
-  // Redraw straight away when the canvas changes size or the pixel ratio
-  // changes (zoom, or moving to another screen), even while paused.
-  const repaint = (): void => painter.paint(grid);
-  new ResizeObserver(repaint).observe(canvas);
-  watchPixelRatio(repaint);
+  // Vite replaces import.meta.env.DEV with false in the production build,
+  // so this block and the whole dev module are left out of it.
+  if (import.meta.env.DEV) {
+    void import('./dev/season-switch').then(({ mountSeasonSwitch }) => {
+      devSwitch = mountSeasonSwitch({
+        setSeason: (s) => {
+          season = s;
+        },
+        setFixedTime: (t) => {
+          fixedTime = t;
+        },
+      });
+    });
+  }
+
+  // Lay out again when the canvas changes size or the pixel ratio changes
+  // (zoom, or moving to another screen).
+  relayout();
+  new ResizeObserver(relayout).observe(canvas);
+  watchPixelRatio(relayout);
 
   loop.start();
 }

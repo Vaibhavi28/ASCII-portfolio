@@ -1,0 +1,44 @@
+/* Dev-only season switch. Never part of the production build. */
+
+.dev-season-switch {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: rgba(11, 12, 14, 0.85);
+  border: 1px solid rgb(60, 64, 70);
+  color: rgb(222, 226, 230);
+  font:
+    12px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+}
+
+.dev-season-switch__buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.dev-season-switch button {
+  padding: 2px 8px;
+  background: transparent;
+  border: 1px solid rgb(60, 64, 70);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.dev-season-switch button[aria-pressed='true'] {
+  border-color: rgb(120, 210, 230);
+  color: rgb(120, 210, 230);
+}
+
+.dev-season-switch__status {
+  color: rgb(120, 210, 230);
+  white-space: pre;
+}

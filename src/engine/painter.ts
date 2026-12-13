@@ -2,35 +2,19 @@
 // Full and half blocks become filled rectangles, shade blocks become
 // see-through rectangles, and any other character is drawn as text.
 //
-// Sizing: the canvas covers the whole screen. Cells are a whole number of
-// device pixels wide so edges stay crisp. When the grid is bigger than the
-// screen it is cropped, and the crop is placed so a focus area (by default
-// the fire and tent) always stays fully in view.
+// The canvas covers the whole screen at device-pixel resolution. Cell size
+// and position come from a Layout (see layout.ts); cells are a whole number
+// of device pixels so edges stay crisp.
 
-import { clamp, toCss, type Color } from './color';
+import { toCss, type Color } from './color';
 import { NONE, type Grid } from './grid';
-
-// A rectangle of grid cells that cropping must never cut off.
-// col1 and row1 are exclusive, like array slices.
-export interface FocusArea {
-  col0: number;
-  col1: number;
-  row0: number;
-  row1: number;
-}
+import type { Layout } from './layout';
 
 export interface PainterOptions {
-  // Canvas background, shown behind empty cells and outside the grid.
+  // Canvas background, shown behind empty cells.
   background: Color;
-  focus?: FocusArea;
-  // Cell height divided by cell width.
-  cellAspect?: number;
 }
 
-// The fire and tent area of the 120 by 44 campsite.
-export const DEFAULT_FOCUS: FocusArea = { col0: 50, col1: 80, row0: 26, row1: 44 };
-
-const DEFAULT_ASPECT = 1.7;
 const FONT_STACK = 'ui-monospace, Menlo, Consolas, monospace';
 
 // Fixed-size cache of CSS colour strings, keyed by packed colour.
@@ -52,31 +36,20 @@ class CssColorCache {
   }
 }
 
-// Places a strip of `size` pixels inside a view of `view` pixels.
-// Bigger than the view: centre the focus point, but never pull a grid edge
-// inside the view. Smaller than the view: use the given fallback offset.
-function placeAxis(view: number, size: number, focusPx: number, fallback: number): number {
-  if (size <= view) return fallback;
-  return Math.round(clamp(view / 2 - focusPx, view - size, 0));
-}
-
 export class Painter {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly background: Color;
-  private readonly focus: FocusArea;
-  private readonly aspect: number;
   private readonly colors = new CssColorCache();
 
-  // Layout in device pixels, worked out by resize().
-  private width = 0;
-  private height = 0;
+  // Canvas size in device pixels.
+  width = 0;
+  height = 0;
+
   private cellW = 1;
   private cellH = 1;
   private offsetX = 0;
   private offsetY = 0;
-  private sizedCols = 0;
-  private sizedRows = 0;
 
   private constructor(
     canvas: HTMLCanvasElement,
@@ -86,8 +59,6 @@ export class Painter {
     this.canvas = canvas;
     this.ctx = ctx;
     this.background = options.background;
-    this.focus = options.focus ?? DEFAULT_FOCUS;
-    this.aspect = options.cellAspect ?? DEFAULT_ASPECT;
   }
 
   // Returns null when the browser cannot give a 2D canvas.
@@ -96,65 +67,40 @@ export class Painter {
     return ctx ? new Painter(canvas, ctx, options) : null;
   }
 
-  // Matches the canvas to its on-screen size and works out the cell layout.
-  // Safe to call often: it does nothing when the size has not changed.
-  resize(grid: Grid): void {
+  // Matches the canvas to its on-screen size in device pixels.
+  // Returns true when the size changed (which also clears the canvas).
+  measure(): boolean {
     const dpr = window.devicePixelRatio || 1;
     const width = Math.max(1, Math.round(this.canvas.clientWidth * dpr));
     const height = Math.max(1, Math.round(this.canvas.clientHeight * dpr));
-    if (
-      width === this.width &&
-      height === this.height &&
-      grid.cols === this.sizedCols &&
-      grid.rows === this.sizedRows
-    ) {
-      return;
-    }
-    this.sizedCols = grid.cols;
-    this.sizedRows = grid.rows;
-
+    if (width === this.width && height === this.height) return false;
     this.width = width;
     this.height = height;
-    // Setting the size also clears the canvas and resets its state.
     this.canvas.width = width;
     this.canvas.height = height;
+    this.applyFont();
+    return true;
+  }
 
-    const { cols, rows } = grid;
-    const aspect = this.aspect;
+  // Uses the cell size and position from a layout.
+  setLayout(layout: Layout): void {
+    this.cellW = layout.cellW;
+    this.cellH = layout.cellH;
+    this.offsetX = layout.offsetX;
+    this.offsetY = layout.offsetY;
+    this.applyFont();
+  }
 
-    // Smallest whole-pixel cell that makes the grid cover the screen.
-    let cellW = Math.ceil(Math.max(width / cols, height / (rows * aspect)));
-    while (Math.round(cellW * aspect) * rows < height) cellW++;
-
-    // Never so big that the focus area gets cropped.
-    const f = this.focus;
-    const focusCols = Math.max(1, f.col1 - f.col0);
-    const focusRows = Math.max(1, f.row1 - f.row0);
-    const maxForWidth = Math.floor(width / focusCols);
-    const maxForHeight = Math.floor(height / (focusRows * aspect));
-    cellW = Math.max(1, Math.min(cellW, maxForWidth, maxForHeight));
-    const cellH = Math.max(1, Math.round(cellW * aspect));
-
-    const gridW = cols * cellW;
-    const gridH = rows * cellH;
-    const focusX = ((f.col0 + f.col1) / 2) * cellW;
-    const focusY = ((f.row0 + f.row1) / 2) * cellH;
-    // If the grid ends up smaller than the screen (only on extreme shapes),
-    // centre it across and keep it on the bottom so the ground meets the edge.
-    this.offsetX = placeAxis(width, gridW, focusX, Math.round((width - gridW) / 2));
-    this.offsetY = placeAxis(height, gridH, focusY, height - gridH);
-    this.cellW = cellW;
-    this.cellH = cellH;
-
+  // Resizing the canvas resets its drawing state, so this runs after both.
+  private applyFont(): void {
     const ctx = this.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `${Math.max(1, Math.round(cellH * 0.9))}px ${FONT_STACK}`;
+    ctx.font = `${Math.max(1, Math.round(this.cellH * 0.9))}px ${FONT_STACK}`;
   }
 
   paint(grid: Grid): void {
-    this.resize(grid);
     const { ctx, cellW, cellH, offsetX, offsetY, colors } = this;
     const { cols, rows, ch, fg, bg } = grid;
 

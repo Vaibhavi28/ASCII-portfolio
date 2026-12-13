@@ -62,7 +62,7 @@ Full spec: docs/SPEC.md. Read it, including the Security section, before any wor
 
 A one-page portfolio with a full-screen night campsite drawn live in coloured block characters: a tent, a crackling bonfire, mountains, pines and a night sky. The scene is fixed behind the page. As the visitor scrolls, it moves through four night seasons (spring, summer, autumn, winter), and my resume sections slide over it in dark, readable panels.
 
-- **Look:** chunky block characters (`█ ▓ ▒ ▀ ▄ ▌ ▐`) on a fixed grid of about 120 by 44 cells, with a small colour ramp for each part of the scene. Dark and realistic for night time, not bright or saturated. No neon green anywhere.
+- **Look:** chunky block characters (`█ ▓ ▒ ▀ ▄ ▌ ▐`) on a grid designed at 120 by 44 cells that grows to fill the screen, with a small colour ramp for each part of the scene. Dark and realistic for night time, not bright or saturated. No neon green anywhere.
 - **Scene:** an original night campsite. A tent on the right, a bonfire in the middle that lights up the grass and tent, mountains and a pine treeline behind, and a starry sky. Not a copy of any existing artwork.
 - **Wind:** one shared wind value that gusts slowly. It bends the flames, carries embers, smoke and particles, sways the grass and pines, and flutters the tent flap.
 - **Content:** intro, experience, projects, education and contact.
@@ -155,14 +155,19 @@ The current season's accent tints the panel path labels and the status line.
 
 ## How the scene engine works
 
-Think of it as a mosaic: the screen is a fixed grid of tiles, and every frame the code decides each tile's character and colour.
+Think of it as a mosaic: the screen is a grid of tiles, and every frame the code decides each tile's character and colour.
 
-1. The grid is 120 columns by 44 rows. Each cell holds a character, a foreground colour and a background colour.
+1. The scene is designed on 120 columns by 44 rows (the reference files). Each cell holds a character, a foreground colour and a background colour. Layers draw in these scene coordinates, and the grid's origin maps them to screen cells.
 2. Each frame, the scene layers paint into the grid from back to front: sky, aurora or moon, mountains, trees, ground, tent, firelight, fire, embers, smoke, then weather particles.
 3. Each layer picks colours from small colour ramps (3 to 6 hex colours blended by a 0 to 1 value) and uses value noise for natural texture and movement.
 4. Light is added by blending. Firelight, moon glow and aurora mix cells toward their colour based on distance; they never paint over shapes.
 5. The painter draws the grid on a canvas. Full and half blocks become filled rectangles, shade blocks become see-through rectangles, and other characters are drawn as text. A character placed on top of a block keeps that block's colour as its background.
-6. The cell size is picked to fit the screen, and the canvas is sized for high-DPI screens.
+6. Framing, worked out again on every resize (`src/engine/layout.ts`):
+   - Pick a fit region: the full 120 by 44 scene on screens wider than tall, and columns 20 to 100, rows 14 to 44 on screens taller than wide.
+   - Pick the biggest cell size that fits that region entirely on screen. Cells are whole device pixels, with height about 1.7 times width. The canvas is sized for high-DPI screens.
+   - Grow the grid to fill the whole screen with no bars: extra columns are split evenly left and right, extra rows are added at the top as more sky.
+   - Sky, stars, mountains, pines, ground, fog and particles carry on across the extra area. The fire, tent, trees, moon, aurora and Milky Way keep their reference positions. The aurora, moon glow and Milky Way fade out over the 4 rows above the scene's top row, so the extra sky above holds only stars and the sky gradient.
+   - Anything random in the extra area comes from fixed seeds or from hashing the scene cell, so the scene is the same on every load, at every screen size and in every season.
 
 Performance rules:
 
@@ -243,7 +248,7 @@ Done when: every panel passes a WCAG AA contrast check and the content reads fin
 
 ### Phase 5: phones, accessibility, fallbacks
 
-- Phones: fewer columns (about 70) centred on the fire and tent, 12 fps, fewer particles.
+- Phones: portrait screens already use the smaller fit region (columns 20 to 100, rows 14 to 44, see How the scene engine works), so the fire, tent and left trees stay large enough to read while the grid still fills the screen. Phones also run at 12 fps (already in place) and get fewer particles.
 - `prefers-reduced-motion`: draw one still frame per season and change it on scroll, with no animation.
 - No WebGL or JavaScript: show a plain dark background and all content as normal.
 - Keyboard: every link reachable with Tab, with a visible focus ring.
