@@ -14,6 +14,8 @@ export type Child = string | Html | null | undefined | false | readonly Child[];
 type Attrs = Readonly<Record<string, string | undefined>>;
 
 const NAME = /^[a-z][a-z0-9-]*$/;
+// Attribute names may use capitals for SVG (viewBox).
+const ATTR_NAME = /^[a-zA-Z][a-zA-Z0-9-]*$/;
 const ESCAPES: Readonly<Record<string, string>> = {
   '&': '&amp;',
   '<': '&lt;',
@@ -66,10 +68,11 @@ export function el(tag: string, attrs: Attrs, ...children: Child[]): Html {
   let open = `<${tag}`;
   for (const [name, value] of Object.entries(all)) {
     if (value === undefined) continue;
-    if (!NAME.test(name) || name === 'style' || name.startsWith('on')) {
+    const lower = name.toLowerCase();
+    if (!ATTR_NAME.test(name) || lower === 'style' || lower.startsWith('on')) {
       throw new Error(`Attribute not allowed: ${name}`);
     }
-    if (name === 'href' || name === 'src') checkHref(value);
+    if (lower === 'href' || lower === 'src') checkHref(value);
     open += value === '' ? ` ${name}` : ` ${name}="${escapeHtml(value)}"`;
   }
   open += '>';

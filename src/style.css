@@ -86,9 +86,8 @@ a:hover {
 /* ---------- ASCII backdrop ---------- */
 
 /* Full-screen ASCII backdrop. Decoration only, sits behind the content.
-   It starts hidden and fades in once the first frame is drawn. Once the
-   visitor scrolls past the intro it dims with opacity only, so the scene's
-   own colors (and its dark details) are never changed. */
+   It starts hidden and fades in once the first frame is drawn, then stays
+   at full brightness: the 82% panels keep the text readable. */
 .ascii-canvas {
   position: fixed;
   inset: 0;
@@ -106,10 +105,6 @@ a:hover {
 
 .ascii-canvas.is-ready {
   opacity: 1;
-}
-
-.ascii-canvas.is-ready.is-dim {
-  opacity: 0.45;
 }
 
 /* ---------- top navigation ---------- */
@@ -278,23 +273,26 @@ h3 {
   margin-top: 0.4rem;
 }
 
-.publication {
-  margin-top: 1.25rem;
-  padding: 0.9rem 1rem;
-  border: 1px solid var(--grey-low);
-  border-left: 3px solid var(--accent);
+.entry__published {
+  margin: 0.75rem 0 0;
+  font-size: 0.925rem;
 }
 
-.publication__label {
-  margin: 0 0 0.35rem;
-  color: var(--accent);
+/* Inline code in bullets, like `solve`. Same text colour as the body, so
+   contrast is unchanged; only the font and a thin border mark it. */
+code {
+  padding: 0.05em 0.3em;
+  border: 1px solid var(--grey-low);
   font-family: var(--mono);
-  font-size: 0.875rem;
-  font-weight: 700;
+  font-size: 0.9em;
+}
+
+.publication__note {
+  margin-top: 0.75rem;
 }
 
 .publication__citation {
-  margin: 0;
+  margin: 0.75rem 0 0;
   font-size: 0.925rem;
 }
 
@@ -316,45 +314,61 @@ h3 {
   margin: 0.25rem 0 0;
 }
 
-.contact {
+/* Contact: icon tiles with a label under each. The icon and label follow
+   the link colour (grey, accent on hover and focus). GitHub and LinkedIn
+   marks stay white, as their brand rules ask; their label and border still
+   turn accent. */
+.contact-icons {
+  /* Equal tiles: four in a row on desktop, two (or one) on phones. */
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.75rem;
   margin: 0;
   padding: 0;
-  font-family: var(--mono);
   list-style: none;
-  overflow-wrap: anywhere;
 }
 
-.contact li + li {
-  margin-top: 0.6rem;
-}
-
-/* ---------- status line ---------- */
-
-/* Bottom-left line that follows the season. Created by main.ts, so it never
-   shows without JavaScript. Hidden on narrow screens, where it would sit
-   over the text. */
-.status-line {
-  position: fixed;
-  bottom: 0.75rem;
-  left: 0.75rem;
-  z-index: 4;
-  padding: 0.25rem 0.6rem;
-  background: var(--panel);
-  color: var(--accent);
+.contact-icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0.85rem 0.75rem 0.65rem;
+  border: 1px solid var(--grey-low);
+  color: var(--grey-mid);
   font-family: var(--mono);
-  font-size: 0.75rem;
-  white-space: pre;
-  pointer-events: none;
+  font-size: 0.8rem;
+  text-decoration: none;
 }
 
-.status-line:empty {
-  display: none;
+.contact-icon svg {
+  display: block;
+  width: 28px;
+  height: 28px;
 }
 
-@media (max-width: 639px) {
-  .status-line {
-    display: none;
-  }
+.contact-icon--brand svg {
+  color: #fff;
+}
+
+.contact-icon:hover,
+.contact-icon:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.contact-icon--brand:hover svg,
+.contact-icon--brand:focus-visible svg {
+  color: #fff;
+}
+
+.contact__email {
+  margin: 1.25rem 0 0;
+  font-family: var(--mono);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
 /* ---------- reduced motion ---------- */

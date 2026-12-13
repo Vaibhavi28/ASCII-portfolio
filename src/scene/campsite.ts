@@ -84,7 +84,7 @@ export const TX = 76;
 export const LANDSCAPE_FIT: FitRegion = { col0: 0, col1: COLS, row0: 0, row1: ROWS };
 export const PORTRAIT_FIT: FitRegion = { col0: 20, col1: 100, row0: 14, row1: ROWS };
 
-const EMBER_COUNT = 40;
+export const EMBER_COUNT = 40;
 // Stars in the reference only appear in the top 24 rows.
 const STAR_ROWS = 24;
 // The aurora, moon glow and Milky Way fade out over this many rows above
@@ -1167,20 +1167,4 @@ export function flyingPoint(
   if (!p || s.particles === 'none' || k >= s.particleCount) return false;
   particleAt(p, s.particles, t, 0, 0, out);
   return true;
-}
-
-// The status line text for a season, like
-// "~/campsite   winter night   wind 9.9kn   aurora 1.15   embers 40".
-// Seasons without aurora show the moon instead.
-export function campsiteStatus(t: number, s: SeasonSettings, w: Readonly<Wind>): string {
-  const knots = (3 + w.value * 6 * w.strength).toFixed(1);
-  let sky = '';
-  if (s.auroraStrength > 0) {
-    sky = `aurora ${(s.auroraStrength * (0.7 + 0.3 * Math.sin(t * 0.3))).toFixed(2)}`;
-  } else if (s.milkyWay > 0) {
-    sky = `milky way ${(s.milkyWay * (0.9 + 0.1 * Math.sin(t * 0.2))).toFixed(2)}`;
-  } else if (s.moon) {
-    sky = `moon ${s.moon.crescent ? 'crescent' : 'full'}`;
-  }
-  return `~/campsite   ${s.name} night   wind ${knots}kn   ${sky}   embers ${EMBER_COUNT}`;
 }

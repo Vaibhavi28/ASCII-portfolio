@@ -4,7 +4,11 @@
 // HTML at build time (build/render-content.ts), so the text works without
 // JavaScript and no script ever builds HTML in the browser.
 //
-// Links must start with https:// or mailto:, or the build stops.
+// Links must start with https:// or mailto: (or be a link to a section,
+// like #publication), or the build stops.
+//
+// In project and job bullets, a word between backticks, like `solve`, is
+// shown as inline code. It is still escaped like all other text.
 
 export interface Link {
   label: string;
@@ -20,8 +24,16 @@ export interface Job {
 }
 
 export interface Publication {
+  title: string;
   venue: string;
+  place: string;
+  date: string;
+  // My part in it, like "First author".
+  role: string;
   citation: string;
+  // A short line under the citation, such as where it can be found.
+  note?: string;
+  // The paper's page, such as its ACM DOI link.
   link?: Link;
 }
 
@@ -33,8 +45,8 @@ export interface Project {
   dates: string;
   stack: string[];
   points: string[];
-  // Shown right next to the project.
-  publication?: Publication;
+  // One short line linking to the Publication section.
+  published?: Link;
 }
 
 export interface School {
@@ -55,6 +67,17 @@ export interface Certification {
   issuer: string;
 }
 
+export type ContactIcon = 'email' | 'github' | 'linkedin' | 'web';
+
+export interface ContactLink {
+  icon: ContactIcon;
+  // Shown under the icon.
+  label: string;
+  // What screen readers announce. It must start with the label.
+  name: string;
+  href: string;
+}
+
 export interface Content {
   name: string;
   title: string;
@@ -63,11 +86,13 @@ export interface Content {
   summary: string;
   about: string[];
   projects: Project[];
+  publication: Publication;
   experience: Job[];
   skills: SkillGroup[];
   education: School[];
   certifications: Certification[];
-  contact: { email: Link; links: Link[] };
+  // email is shown as selectable text under the icons.
+  contact: { email: string; links: ContactLink[] };
 }
 
 export const content: Content = {
@@ -93,13 +118,7 @@ export const content: Content = {
         'Built with 3-layer file validation, magic byte verification, rate limiting, and zero binary execution, deployed through FastAPI, Nginx, and Certbot with CI/CD hardening on GCP and AWS.',
         'Includes a 24-category security knowledge base that makes binary analysis self-service for CTF players and reverse engineering learners.',
       ],
-      publication: {
-        venue: "ACM SIGCITE '26",
-        citation:
-          "Vaibhavi S. Kathepuri et al. BinExplain: Artifact-First AI Scaffolding for Novice Binary Exploitation in Capture-the-Flag Education. In Proceedings of the 27th ACM Annual Conference on Cybersecurity and Information Technology Education (SIGCITE '26). ACM, Wilmington, NC, USA. November 2026.",
-        // TODO: add the ACM Digital Library link once the DOI is available, as
-        // link: { label: 'ACM Digital Library', href: 'https://doi.org/...' },
-      },
+      published: { label: "Published at ACM SIGCITE '26", href: '#publication' },
     },
     {
       name: 'BinExplain CLI',
@@ -107,8 +126,11 @@ export const content: Content = {
       dates: 'October 2026 to Present',
       stack: ['Python', 'radare2/rizin', 'Ghidra headless', 'angr', 'pwntools'],
       points: [
-        'A free command-line extension to BinExplain that adds offensive capability for the CTF community: deep static reconnaissance and autopwn for bounded vulnerability classes (ret2win, ret2libc).',
-        'Built by chaining established open-source engines instead of reimplementing a disassembler.',
+        'Built BinExplain CLI, a Python command-line tool that automates binary exploitation and reverse engineering for CTF challenges, standing on rizin, angr, pwntools, and Ghidra headless rather than reimplementing analysis engines.',
+        'Designed an exploit-archetype classifier (ret2win, ret2libc, ROP, format-string) achieving 98.4% top-1 accuracy (macro-F1 0.987) across a 63-binary benchmark.',
+        'Implemented an end-to-end autopwn pipeline that performs recon, classifies the challenge, runs dynamic analysis, builds and executes the exploit, and verifies the captured flag, all behind a single `solve` command.',
+        'Added leak-based solving (libc/PIE base resolution, one-gadget, angr symbolic fallback) and partial-overwrite ret2win for PIE binaries, with an honesty guard that reports "unsolved: <blocker>" instead of a false success when a challenge is out of scope.',
+        'Backed the tool with a 129-test suite and linting, and a design that separates verified facts from hypotheses and never claims a solve without a real captured flag.',
       ],
     },
     {
@@ -132,13 +154,26 @@ export const content: Content = {
   ],
 
   // Newest first.
+  publication: {
+    title:
+      'BinExplain: Artifact-First AI Scaffolding for Novice Binary Exploitation in Capture-the-Flag Education',
+    venue: "ACM SIGCITE '26",
+    place: 'Wilmington, NC',
+    date: 'November 2026',
+    role: 'First author',
+    citation:
+      "Vaibhavi S. Kathepuri et al. BinExplain: Artifact-First AI Scaffolding for Novice Binary Exploitation in Capture-the-Flag Education. In Proceedings of the 27th ACM Annual Conference on Cybersecurity and Information Technology Education (SIGCITE '26). ACM, Wilmington, NC, USA. November 2026.",
+    note: 'Published in the conference proceedings. ACM Digital Library link coming soon.',
+    // TODO: add the ACM Digital Library link once the DOI is available, as
+    // link: { label: 'Read the paper (ACM Digital Library)', href: 'https://doi.org/...' },
+  },
+
   experience: [
     {
       role: 'Red Team Member',
       org: 'Competitive Cybersecurity Organization (CCSO), Penn State',
       place: 'State College, PA',
-      // TODO: confirm the start date (the resume asked: Sept. 2025 or Sept. 2026?).
-      dates: 'Sept. 2025 to Present',
+      dates: 'October 2026 to Present',
       points: [
         'Use Sliver C2 to plant beacons on blue team infrastructure during semester-long red vs. blue competitions against other universities, disrupting their services with no prior knowledge of the environment.',
         'Pentest internal organizations as part of structured engagements, performing threat modeling to identify attack surfaces and producing findings reports with remediation guidance.',
@@ -223,14 +258,32 @@ export const content: Content = {
   ],
 
   contact: {
-    email: { label: 'kathepurivaibhavi@gmail.com', href: 'mailto:kathepurivaibhavi@gmail.com' },
+    email: 'kathepurivaibhavi@gmail.com',
     links: [
-      { label: 'github.com/Vaibhavi28', href: 'https://github.com/Vaibhavi28' },
       {
-        label: 'linkedin.com/in/vaibhavi-kathepuri-8126661ba',
+        icon: 'email',
+        label: 'Email',
+        name: 'Email: kathepurivaibhavi@gmail.com',
+        href: 'mailto:kathepurivaibhavi@gmail.com',
+      },
+      {
+        icon: 'github',
+        label: 'GitHub',
+        name: 'GitHub: github.com/Vaibhavi28',
+        href: 'https://github.com/Vaibhavi28',
+      },
+      {
+        icon: 'linkedin',
+        label: 'LinkedIn',
+        name: 'LinkedIn: linkedin.com/in/vaibhavi-kathepuri-8126661ba',
         href: 'https://www.linkedin.com/in/vaibhavi-kathepuri-8126661ba',
       },
-      { label: 'binexplain.com', href: 'https://binexplain.com' },
+      {
+        icon: 'web',
+        label: 'binexplain.com',
+        name: 'binexplain.com, the BinExplain website',
+        href: 'https://binexplain.com',
+      },
     ],
   },
 };

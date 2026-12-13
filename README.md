@@ -50,6 +50,20 @@ pyftsubset JetBrainsMono-Regular.woff2 --flavor=woff2 \
   --unicodes="U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"
 ```
 
+## Contact icons
+
+SVG files in `src/icons/`, inlined at build time by `build/svg.ts`, which
+keeps only plain shapes and stops the build on anything else.
+
+| File               | Source                                                                                                                                                                                                                          | Changes                                                                                                                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| github.svg         | GitHub Invertocat, white, from the official logo pack (https://github.com/logos, `GitHub_Logos.zip`, `SVG/GitHub_Invertocat_White.svg`, SHA-256 `ccd84c89b1056345608fc3489357f8acc7397e49a3cdc2d418b6c8016911d47b`)             | Removed a clip path that clipped to the full viewBox (no visual change). Fill set to `currentColor`; CSS shows it white, as the guidelines require. |
+| linkedin.svg       | LinkedIn "in" mark, `app-linkedin-bug-black-icon` from LinkedIn's official icon sprite linked on https://brand.linkedin.com/downloads (`icons.svg`, SHA-256 `8b5a1c8889d8e0d7458ea72824ce8a0a22ac0183e716915d2ccdf2f465edc7c0`) | Path copied unchanged into its own file. Fill set to `currentColor`; CSS shows it white.                                                            |
+| email.svg, web.svg | Drawn for this site                                                                                                                                                                                                             |                                                                                                                                                     |
+
+Both brand marks were downloaded on 2026-12-13. Their brand guidelines allow
+the marks in white on a dark background, unaltered; do not recolour them.
+
 ## More
 
 - Build plan: [docs/SPEC.md](docs/SPEC.md)

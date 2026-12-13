@@ -2,7 +2,7 @@
 
 .dev-season-switch {
   position: fixed;
-  /* Top right, below the nav bar, clear of the status line. */
+  /* Top right, below the nav bar. */
   top: calc(3rem + 12px);
   right: 12px;
   z-index: 10;

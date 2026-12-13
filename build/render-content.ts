@@ -8,13 +8,22 @@
 // script ever builds HTML in the browser.
 
 import type { Plugin } from 'vite';
-import { content, type Content, type Job, type Project } from '../src/content';
+import {
+  content,
+  type Content,
+  type ContactLink,
+  type Job,
+  type Project,
+  type Publication,
+} from '../src/content';
 import { el, type Child, type Html } from './html';
+import { iconSvg } from './svg';
 
 // Section order, ids and terminal-style labels. The nav is built from this
 // same list, so the two always match.
 const SECTIONS = [
   { id: 'projects', label: 'projects', title: 'Projects' },
+  { id: 'publication', label: 'publication', title: 'Publication' },
   { id: 'experience', label: 'experience', title: 'Experience' },
   { id: 'skills', label: 'skills', title: 'Skills' },
   { id: 'education', label: 'education', title: 'Education and certifications' },
@@ -43,8 +52,20 @@ function section(id: SectionId, ...children: Child[]): Html {
   );
 }
 
+// A word between backticks, like `solve`, becomes inline code. Every part
+// is still plain text, so it is escaped like everything else.
+function richText(text: string): Child[] {
+  const parts = text.split('`');
+  if (parts.length % 2 === 0) throw new Error(`Unmatched backtick in: ${text}`);
+  return parts.map((part, i) => {
+    if (i % 2 === 0) return part;
+    if (part.trim() === '') throw new Error(`Empty inline code in: ${text}`);
+    return el('code', {}, part);
+  });
+}
+
 function list(items: readonly string[], className: string): Html {
-  return el('ul', { class: className }, ...items.map((item) => el('li', {}, item)));
+  return el('ul', { class: className }, ...items.map((item) => el('li', {}, ...richText(item))));
 }
 
 function renderNav(c: Content): Html {
@@ -83,7 +104,10 @@ function renderIntro(c: Content): Html {
 }
 
 function renderProject(p: Project): Html {
-  const pub = p.publication;
+  // The published line may only point at a section on this page.
+  if (p.published && !p.published.href.startsWith('#')) {
+    throw new Error(`${p.name}: the published line must link to a section, like #publication`);
+  }
   return el(
     'article',
     { class: 'entry' },
@@ -101,15 +125,49 @@ function renderProject(p: Project): Html {
     ),
     el('p', { class: 'stack' }, p.stack.join(' · ')),
     list(p.points, 'points'),
-    pub
+    p.published
       ? el(
-          'aside',
-          { class: 'publication', 'aria-label': 'Publication' },
-          el('p', { class: 'publication__label' }, `published · ${pub.venue}`),
-          el('p', { class: 'publication__citation' }, pub.citation),
-          pub.link ? el('p', {}, el('a', { href: pub.link.href }, pub.link.label)) : null,
+          'p',
+          { class: 'entry__published' },
+          el('a', { href: p.published.href }, p.published.label),
         )
       : null,
+  );
+}
+
+function renderPublication(pub: Publication): Html[] {
+  return [
+    el('h3', { class: 'entry__title' }, pub.title),
+    el('p', { class: 'meta' }, `${pub.venue} · ${pub.place} · ${pub.date}`),
+    el('p', { class: 'entry__org' }, pub.role),
+    el('p', { class: 'publication__citation' }, pub.citation),
+    pub.note ? el('p', { class: 'meta publication__note' }, pub.note) : null,
+    pub.link ? el('p', {}, el('a', { href: pub.link.href }, pub.link.label)) : null,
+  ].filter((part): part is Html => part !== null);
+}
+
+// GitHub and LinkedIn keep their official white marks (their brand rules
+// allow no other colours here); our own envelope and globe follow the theme.
+const BRAND_ICONS = new Set(['github', 'linkedin']);
+
+function renderContactLink(link: ContactLink): Html {
+  if (!link.name.startsWith(link.label)) {
+    throw new Error(`Contact link ${link.label}: its name must start with its visible label`);
+  }
+  const brand = BRAND_ICONS.has(link.icon);
+  return el(
+    'li',
+    {},
+    el(
+      'a',
+      {
+        class: brand ? 'contact-icon contact-icon--brand' : 'contact-icon',
+        href: link.href,
+        'aria-label': link.name,
+      },
+      iconSvg(link.icon),
+      el('span', { class: 'contact-icon__label' }, link.label),
+    ),
   );
 }
 
@@ -128,6 +186,7 @@ function renderMain(c: Content): Html[] {
   return [
     renderIntro(c),
     section('projects', ...c.projects.map(renderProject)),
+    section('publication', ...renderPublication(c.publication)),
     section('experience', ...c.experience.map(renderJob)),
     section(
       'skills',
@@ -159,13 +218,9 @@ function renderMain(c: Content): Html[] {
     ),
     section(
       'contact',
-      el(
-        'ul',
-        { class: 'contact' },
-        el('li', {}, el('a', { href: c.contact.email.href }, c.contact.email.label)),
-        ...c.contact.links.map((link) => el('li', {}, el('a', { href: link.href }, link.label))),
-        el('li', { class: 'meta' }, c.location),
-      ),
+      el('ul', { class: 'contact-icons' }, ...c.contact.links.map(renderContactLink)),
+      el('p', { class: 'contact__email' }, c.contact.email),
+      el('p', { class: 'meta' }, c.location),
     ),
   ];
 }
