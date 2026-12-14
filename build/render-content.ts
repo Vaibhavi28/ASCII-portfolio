@@ -115,20 +115,35 @@ function list(items: readonly string[], className: string): Html {
   return el('ul', { class: className }, ...items.map((item) => el('li', {}, ...richText(item))));
 }
 
+function sectionLinks(className: string): Html {
+  return el(
+    'ul',
+    { class: className },
+    ...SECTIONS.map((s) => el('li', {}, el('a', { href: `#${s.id}` }, s.label))),
+  );
+}
+
+// Desktop: the home link and a row of section links. Phones (below 900px,
+// see style.css) get a <details> dropdown instead, which opens and closes
+// with no JavaScript. src/nav-menu.ts only adds extras: Escape, closing
+// after a pick, and closing on a tap outside.
 function renderNav(c: Content): Html {
+  const home = `~/${(c.name.split(' ')[0] ?? '').toLowerCase()}`;
   return el(
     'nav',
     { class: 'site-nav', 'aria-label': 'Sections' },
+    el('a', { class: 'site-nav__home', href: '#intro' }, home),
+    sectionLinks('site-nav__links'),
     el(
-      'a',
-      { class: 'site-nav__home', href: '#intro' },
-      '~/',
-      (c.name.split(' ')[0] ?? '').toLowerCase(),
-    ),
-    el(
-      'ul',
-      { class: 'site-nav__links' },
-      ...SECTIONS.map((s) => el('li', {}, el('a', { href: `#${s.id}` }, s.label))),
+      'details',
+      { class: 'site-menu' },
+      el(
+        'summary',
+        { class: 'site-menu__toggle' },
+        el('span', { class: 'site-menu__home', 'aria-hidden': 'true' }, home),
+        el('span', { class: 'site-menu__label' }, 'menu'),
+      ),
+      sectionLinks('site-menu__links'),
     ),
   );
 }

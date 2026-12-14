@@ -33,6 +33,7 @@ import {
   type SeasonPair,
 } from './seasons/value';
 import type { SeasonSwitch } from './dev/season-switch';
+import { enhanceNavMenu } from './nav-menu';
 
 const NIGHT_SKY = hexToColor('#03050b');
 const LAYOUT_OPTIONS = { cellAspect: 1.7, maxCols: 400, maxRows: 220 };
@@ -268,7 +269,7 @@ function watchPixelRatio(onChange: () => void): void {
   );
 }
 
-// On narrow screens the nav links scroll sideways. The browser leaves a
+// If the desktop row of nav links is too wide, it scrolls sideways. The browser leaves a
 // focused link where it is if any of it shows, which can cut off its focus
 // ring, so bring the whole link into view (the list's scroll-padding keeps
 // room for the ring).
@@ -283,4 +284,5 @@ function keepFocusedNavLinkInView(): void {
 }
 
 keepFocusedNavLinkInView();
+enhanceNavMenu();
 startBackdrop();

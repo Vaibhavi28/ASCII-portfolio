@@ -25,6 +25,30 @@ npm run format:check  # check formatting without changing files
 
 In a Codespace, keep the forwarded port set to Private.
 
+## Browser checks
+
+Playwright checks the phone nav menu (with and without JavaScript), the
+desktop nav and the dev season switch, in Chromium only. The browser is a
+separate download and is never fetched automatically on install:
+
+```sh
+npm run test:e2e:install  # once: download Playwright's Chromium
+npm run test:e2e          # build, serve, and run the checks in e2e/
+```
+
+On a fresh Linux machine or Codespace, Chromium may also need system
+libraries (libatk, libgbm and others). Install them once with
+`sudo npx playwright install-deps chromium`.
+
+`test:e2e` starts its own servers on ports 4173 (production preview) and
+5174 (dev server), so those ports must be free.
+
+## Dev season switch
+
+`npm run dev` shows a season switch in the top right (keys 0 to 4 and N).
+Below 700px wide it is hidden so phone previews look like production; press
+D to show or hide it. It is never part of the production build.
+
 ## Editing the resume text
 
 All page text is in `src/content.ts`. It is turned into plain HTML at build

@@ -6,6 +6,8 @@
 //   button or key 0          back to the season timer (the default)
 //   buttons or keys 1 to 4   force one season
 //   button or key N          start the blend to the next season now
+//   key D                    show or hide the switch below 700px wide,
+//                            where it starts hidden (the keys still work)
 //   ?season=winter           start on a forced season (checked against SEASON_NAMES)
 //   ?t=12                    freeze time at 12 seconds, to compare with
 //                            docs/reference/campsite_<season>.html?t=12
@@ -151,6 +153,10 @@ export function mountSeasonSwitch(host: SeasonSwitchHost): SeasonSwitch {
 
   window.addEventListener('keydown', (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === 'd' || event.key === 'D') {
+      panel.classList.toggle('is-shown');
+      return;
+    }
     if (event.key === 'n' || event.key === 'N') {
       next();
       return;

@@ -94,7 +94,7 @@ The site is static, so there is no server code, form or database to attack. The 
 | --- | --- | --- |
 | Account takeover (GitHub, Cloudflare, registrar) | Passkey or hardware-key 2FA, recovery codes offline, registrar lock, DNSSEC | Before Phase 0; domain parts in Phase 7 |
 | Force push or deleted main branch | Ruleset on main blocking force pushes and deletion | Before Phase 0 |
-| Poisoned or vulnerable npm package | Few dependencies (no runtime packages; Vite, TypeScript, ESLint, Prettier for building), exact versions, committed lockfile, npm ci, npm audit every phase, Dependabot | Phase 0 onward |
+| Poisoned or vulnerable npm package | Few dependencies (no runtime packages; Vite, TypeScript, ESLint, Prettier for building, Playwright for browser checks only), exact versions, committed lockfile, npm ci, npm audit every phase, Dependabot | Phase 0 onward |
 | Leaked secret | The site needs no secrets: Cloudflare Pages builds it through its Git integration, so no API tokens live in the repo; secret scanning with push protection; .gitignore covers .env files | Phase 0 onward |
 | XSS from our own code | No HTML-string APIs, ESLint rules that ban them, textContent only, allowlist checks on localStorage values | Every phase |
 | Injected or third-party script | CSP allows only our own files, no inline scripts, every asset self-hosted | Phase 7 |
@@ -133,6 +133,7 @@ Targets: A+ on securityheaders.com and Mozilla Observatory, and zero CSP errors 
 - **Content:** one file, `src/content.ts`, holding every section's text, so I can edit my resume without touching layout code. A small Vite plugin (`build/render-content.ts`) turns it into static HTML at build time, escaping all text and allowing only `https:`, `mailto:` and in-page links. In bullets and the publication's venue and role lines, `**text**` marks a highlight (at most two per line, used sparingly) and `` `text` `` marks inline code; markers anywhere else, or unmatched, empty or nested ones, stop the build.
 - **Hosting:** Cloudflare Pages, deployed from the GitHub repo.
 - **Dev environment:** GitHub Codespaces with a `.devcontainer` (Node LTS).
+- **Browser checks:** Playwright (`@playwright/test`, dev only, Chromium only) in `e2e/`, run with `npm run test:e2e`. The browser is a manual one-time download (`npm run test:e2e:install`), never part of install or the devcontainer setup.
 
 ## Colors
 
@@ -207,7 +208,7 @@ Done when: the test pattern looks crisp on a laptop and a phone, the built bundl
 
 - Port the scene from the reference files (`docs/reference/campsite_*.html`) into `src/scene/campsite.ts`, as clean typed code with one function per layer.
 - Put every season's settings in `src/scene/seasons.ts`: palettes, moon, aurora strength, Milky Way, clouds, fog, blossom tree, autumn trees, snow, particle type, firefly count, fire strength and wind strength.
-- Add a dev-only switch that shows one season at a time, and make each one match its reference file closely.
+- Add a dev-only switch that shows one season at a time, and make each one match its reference file closely. Below 700px wide the switch is hidden so phone previews look like production; the D key shows or hides it.
 - The reference files are approved designs, not code to copy as is. They use inline scripts, which the CSP forbids.
 
 Done when: each season, shown alone, matches its reference file on a laptop and a phone, with the fire, wind, particles and aurora all moving.
@@ -248,6 +249,8 @@ Done when: every panel passes a WCAG AA contrast check over every season and ble
 - Phones: portrait screens already use the smaller fit region (columns 20 to 100, rows 14 to 44, see How the scene engine works), so the fire, tent and left trees stay large enough to read while the grid still fills the screen. Phones (coarse pointer) also run at 12 fps and draw only `PHONE_PARTICLE_SHARE` (60%) of the weather particles and embers, always the same subset.
 - `prefers-reduced-motion`: show one still frame of the visitor's current season (from their date) and do not cycle seasons at all: no animation, no timer, no season changes. If the setting is turned off while the page is open, the normal timer starts from that season; if it is turned on, the scene stops on the season showing.
 - No 2D canvas or no JavaScript: show the plain dark page background and all content as normal (the content is static HTML).
+- Phone nav (below 900px): the sideways-scrolling links are replaced by a dropdown built with `<details>` and `<summary>`, so it opens, closes and navigates with no JavaScript. The bar shows `~/vaibhavi` and a "menu" label; the open menu is a vertical list of the six section links on a dark panel that hangs below the bar (the bar height never changes, so links land below it). Enter or Space opens it and every link has a visible focus ring. A small optional script (`src/nav-menu.ts`) closes it when a link is picked, on Escape (focus goes back to the toggle) and on a tap or click outside (without moving focus or blocking that tap). Without JavaScript the menu stays open after a pick until the toggle is tapped. From 900px up the nav is the row of links as before.
+- Playwright checks cover the phone menu with JavaScript on and off, the desktop nav, and the dev switch hiding on narrow screens.
 - Keyboard: a "Skip to content" link is the first Tab stop (hidden until focused). Every link is reachable with Tab and shows a visible focus ring that is never clipped.
 - Mid-size screens: the intro panel sits beside the campfire, as wide as the room left of the fire allows (from the real scene layout, via a `--fire-left` CSS variable), between 24rem and 42rem. From about 1200px wide the fire and tent stay fully visible; below that the 24rem minimum partly covers the fire, which is accepted.
 

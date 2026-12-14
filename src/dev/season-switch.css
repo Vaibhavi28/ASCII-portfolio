@@ -43,3 +43,11 @@
   color: var(--accent, rgb(120, 210, 230));
   white-space: pre;
 }
+
+/* Narrow screens (phone previews) hide the switch so the page looks like
+   production. Key D shows or hides it again. */
+@media (max-width: 699.98px) {
+  .dev-season-switch:not(.is-shown) {
+    display: none;
+  }
+}

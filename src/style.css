@@ -167,14 +167,15 @@ main:focus {
 .site-nav__links {
   display: flex;
   gap: 1.25rem;
-  /* The list scrolls sideways on narrow screens, which clips anything
-     outside it: the padding leaves room for each link's focus ring. */
+  /* If the row is ever too wide for the bar it scrolls sideways (phones
+     get the dropdown below instead), which clips anything outside it:
+     the padding leaves room for each link's focus ring. */
   margin: 0 -6px 0 auto;
   padding: 6px;
   /* When Tab scrolls a link into view, stop short of the edge so its ring
      still shows. */
   scroll-padding-inline: 6px;
-  /* On narrow screens the links scroll sideways instead of wrapping. */
+  /* Scroll sideways instead of wrapping. */
   overflow-x: auto;
   white-space: nowrap;
   list-style: none;
@@ -183,6 +184,95 @@ main:focus {
 .site-nav__links a {
   display: inline-block;
   padding: 0.5rem 0;
+}
+
+/* Phones: a <details> dropdown replaces the home link and the row of
+   links. It opens and closes with no JavaScript; src/nav-menu.ts adds
+   Escape, closing after a pick and closing on a tap outside. */
+.site-menu {
+  display: none;
+}
+
+@media (max-width: 899.98px) {
+  .site-nav__home,
+  .site-nav__links {
+    display: none;
+  }
+
+  .site-nav {
+    padding: 0;
+  }
+
+  .site-menu {
+    display: block;
+    flex: 1;
+  }
+
+  .site-menu__toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: var(--nav-height);
+    padding: 0 1.25rem;
+    color: var(--grey-high);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+  }
+
+  .site-menu__toggle::-webkit-details-marker {
+    display: none;
+  }
+
+  /* The fixed bar sits at the very top, so keep the ring inside it. */
+  .site-menu__toggle:focus-visible {
+    outline-offset: -4px;
+  }
+
+  .site-menu__home {
+    font-weight: 700;
+  }
+
+  .site-menu__label {
+    color: var(--cyan);
+  }
+
+  .site-menu__label::after {
+    content: ' \25BE';
+  }
+
+  .site-menu[open] .site-menu__label::after {
+    content: ' \25B4';
+  }
+
+  /* The open list hangs below the bar instead of growing it, so the bar
+     height (and scroll-padding-top) never changes. */
+  .site-menu__links {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    max-height: calc(100vh - var(--nav-height));
+    max-height: calc(100svh - var(--nav-height));
+    margin: 0;
+    padding: 0.5rem 0;
+    overflow-y: auto;
+    /* Solid, so the large intro heading never shows through the links. */
+    background: var(--bg);
+    border-bottom: 1px solid var(--grey-low);
+    list-style: none;
+  }
+
+  .site-menu__links a {
+    display: block;
+    min-height: 44px;
+    padding: 0.65rem 1.25rem;
+  }
+
+  /* The list can scroll, which clips outside it: keep rings inside. */
+  .site-menu__links a:focus-visible {
+    outline-offset: -4px;
+  }
 }
 
 /* ---------- sections and panels ---------- */
