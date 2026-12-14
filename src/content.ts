@@ -85,6 +85,8 @@ export interface ContactLink {
 }
 
 export interface Content {
+  // The browser tab and link preview title.
+  pageTitle: string;
   name: string;
   title: string;
   location: string;
@@ -102,6 +104,7 @@ export interface Content {
 }
 
 export const content: Content = {
+  pageTitle: 'Vaibhavi Kathepuri | Cybersecurity, Red Team, AI Security',
   name: 'Vaibhavi Sanjay Kathepuri',
   title: 'Cybersecurity | Red Team | AI Security',
   location: 'State College, PA',

@@ -247,3 +247,7 @@ export const PETALS: readonly Color[] = ['#ff9ec4', '#ffc2d9', '#f47bad'].map(he
 export const LEAVES: readonly Color[] = ['#8a3414', '#b0561e', '#6a240c', '#c87a2a'].map(
   hexToColor,
 );
+
+// The moment shown as a still frame (reduced motion, and the link preview
+// image): the fire is lit and the particles are spread across the sky.
+export const STILL_TIME = 12;

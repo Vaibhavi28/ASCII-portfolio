@@ -81,6 +81,9 @@ export const TX = 76;
 // The part of the scene that must always fit on screen.
 // Wide screens show the whole scene; tall screens show the fire, tent
 // and most of the left trees.
+// Cell shape and grid size limits for computeLayout.
+export const LAYOUT_OPTIONS = { cellAspect: 1.7, maxCols: 400, maxRows: 220 };
+
 export const LANDSCAPE_FIT: FitRegion = { col0: 0, col1: COLS, row0: 0, row1: ROWS };
 export const PORTRAIT_FIT: FitRegion = { col0: 20, col1: 100, row0: 14, row1: ROWS };
 

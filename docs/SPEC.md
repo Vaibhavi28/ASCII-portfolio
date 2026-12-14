@@ -258,9 +258,14 @@ Done when: the site works on a mid-range Android phone without heating up or stu
 
 ### Phase 6: polish and SEO
 
-- Page title, description and Open Graph image (a still frame of the winter campsite).
-- Favicon in ASCII style.
-- Lighthouse scores of 90 or more for performance, accessibility, best practices and SEO.
+- Page title ("Vaibhavi Kathepuri | Cybersecurity, Red Team, AI Security", `pageTitle` in `src/content.ts`), description and Open Graph image (a still frame of the winter campsite).
+- The site's public address is one constant, `SITE_URL` in `build/site.ts`, used for the canonical link, the Open Graph and Twitter tags, `robots.txt` and `sitemap.xml` (both written by the content plugin at build time). Until the domain is chosen it holds the placeholder `https://site-url-not-set.invalid`, and `npm run build` (production mode) stops with an error. `npm run build:local` (Vite mode `check`) allows the placeholder for local checks.
+- Head tags are built by the content plugin with the same escaping as the content: title, description, canonical, `theme-color`, icons, `og:` tags (absolute image URL, 1200 by 630, alt text) and `twitter:card` `summary_large_image`. No JSON-LD: it would need an inline script.
+- Favicon in ASCII style: `public/favicon.svg`, an original campfire drawn by hand on a 16 by 16 block grid in the scene's fire colours, with PNG fallbacks `favicon-32.png` and `apple-touch-icon.png` (180 by 180).
+- `public/og-image.png` (1200 by 630) is drawn by our own engine: `tools/images/og.html` shows winter's still frame (`STILL_TIME`) with the name and title from `content.ts`, and `npm run images` (Playwright, dev server only) screenshots it and renders the favicon PNGs. Nothing under `tools/` is part of the site build. The PNGs are committed; run it again when the scene, content or favicon changes.
+- `vite preview` sends the live CSP (`build/headers.ts`), so local checks run under the same `'self'`-only policy as production. Playwright checks the head tags, images, `robots.txt`, `sitemap.xml`, and that the page runs with no CSP violations or console errors.
+- The scene's first frame and animation start after the page's `load` event, at the browser's next idle moment (at most 2 seconds later), so drawing never competes with the content showing up. The layout and `--fire-left` are still set straight away, so nothing shifts.
+- Lighthouse scores of 90 or more for performance, accessibility, best practices and SEO. Lighthouse is run one-off from a scratch folder, never added as a dependency. Phase 6 result on the `build:local` preview at default mobile settings, three runs: performance 92, 92, 93; accessibility, best practices and SEO 100 in every run. Total blocking time stays around 350 ms, all from the canvas frames on a slowed CPU with no GPU (see Phase 7).
 
 Done when: the Lighthouse targets are met on mobile.
 
@@ -278,7 +283,7 @@ Done when: the live site loads over HTTPS on the custom domain, securityheaders.
 
 ## Open questions
 
-- **Domain:** the other portfolio uses vaibhavikathepuri.tech. Which domain does this one get?
+- **Domain:** the other portfolio uses vaibhavikathepuri.tech. Which domain does this one get? Set it as `SITE_URL` in `build/site.ts`; the production build fails until then.
 - **Resume text:** paste the latest resume into `src/content.ts` before Phase 4, so the content is current.
 - **License:** same all-rights-reserved setup as the other portfolio?
 - **Repo name:** for example `ascii-portfolio` under github.com/Vaibhavi28.

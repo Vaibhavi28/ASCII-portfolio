@@ -22,7 +22,7 @@ export default defineConfig({
     reducedMotion: 'reduce',
   },
   projects: [
-    { name: 'phone', testMatch: 'nav-phone.spec.ts', use: phone },
+    { name: 'phone', testMatch: ['nav-phone.spec.ts', 'csp.spec.ts'], use: phone },
     {
       name: 'phone-nojs',
       testMatch: 'nav-nojs.spec.ts',
@@ -30,7 +30,7 @@ export default defineConfig({
     },
     {
       name: 'desktop',
-      testMatch: 'nav-desktop.spec.ts',
+      testMatch: ['nav-desktop.spec.ts', 'seo.spec.ts', 'csp.spec.ts'],
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
     },
     {
@@ -41,8 +41,9 @@ export default defineConfig({
   ],
   webServer: [
     {
-      // The production build, as it will be deployed.
-      command: 'npm run build && npm run preview -- --port 4173 --strictPort',
+      // The built site with the placeholder SITE_URL allowed, served with
+      // the live CSP (see vite.config.ts).
+      command: 'npm run build:local && npm run preview -- --port 4173 --strictPort',
       url: PREVIEW,
       reuseExistingServer: false,
       timeout: 120_000,

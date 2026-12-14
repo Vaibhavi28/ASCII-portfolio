@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { CONTENT_SECURITY_POLICY } from './build/headers';
 import { renderContent } from './build/render-content';
 
 export default defineConfig({
@@ -10,6 +11,12 @@ export default defineConfig({
     host: true,
     port: 5173,
     strictPort: true,
+  },
+  preview: {
+    // The built site is served with the same CSP it will have live, so
+    // local checks catch anything that breaks it. (The dev server cannot
+    // use it: Vite's dev mode needs inline scripts.)
+    headers: { 'Content-Security-Policy': CONTENT_SECURITY_POLICY },
   },
   build: {
     // No source maps in the public build.

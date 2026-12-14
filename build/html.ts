@@ -28,11 +28,13 @@ export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c);
 }
 
-// Links allowed in the page: https, mailto, and anchors to our own sections.
+// Links allowed in the page: https, mailto, anchors to our own sections,
+// and our own image files at the site root (the icons in the head).
 const SAFE_HREF = [
   /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/[A-Za-z0-9._~%/-]*)?$/,
   /^mailto:[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/,
   /^#[a-z][a-z0-9-]*$/,
+  /^\/[a-z0-9-]+\.(svg|png)$/,
 ];
 
 export function checkHref(href: string): string {

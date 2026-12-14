@@ -1,11 +1,13 @@
 // Vite plugin that turns src/content.ts into the page's HTML at build time
 // (and in the dev server). index.html holds three markers that are
 // replaced here:
-//   <!-- content:description -->  the meta description
+//   <!-- content:head -->         title, description, canonical link, Open
+//                                 Graph and Twitter tags, icons
 //   <!-- content:nav -->          the top navigation
 //   <!-- content:main -->         every section
 // The result is plain static HTML: it works with JavaScript off, and no
-// script ever builds HTML in the browser.
+// script ever builds HTML in the browser. The build also writes robots.txt
+// and sitemap.xml. Every absolute URL comes from SITE_URL (build/site.ts).
 
 import type { Plugin } from 'vite';
 import {
@@ -17,7 +19,11 @@ import {
   type Publication,
 } from '../src/content';
 import { el, type Child, type Html } from './html';
+import { siteUrl } from './site';
 import { iconSvg } from './svg';
+
+// The link preview image, made by npm run images (tools/images/).
+export const OG_IMAGE = { path: '/og-image.png', width: 1200, height: 630 } as const;
 
 // Section order, ids and terminal-style labels. The nav is built from this
 // same list, so the two always match.
@@ -318,12 +324,65 @@ function fill(html: string, marker: string, value: string): string {
   return html.slice(0, first) + value + html.slice(first + tag.length);
 }
 
-export function renderPage(html: string, c: Content = content): string {
+function ogImageAlt(c: Content): string {
+  return `A night campsite in winter drawn in coloured block characters, with the name ${c.name} and the title ${c.title.split(' | ').join(', ')}.`;
+}
+
+function renderHead(c: Content, url: string): Html[] {
+  const page = `${url}/`;
+  const image = `${url}${OG_IMAGE.path}`;
+  const alt = ogImageAlt(c);
+  const meta = (key: 'name' | 'property', name: string, value: string): Html =>
+    el('meta', { [key]: name, content: value });
+  return [
+    el('title', {}, c.pageTitle),
+    meta('name', 'description', c.summary),
+    el('link', { rel: 'canonical', href: page }),
+    meta('name', 'theme-color', '#0b0c0e'),
+    el('link', { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' }),
+    el('link', { rel: 'icon', href: '/favicon-32.png', type: 'image/png', sizes: '32x32' }),
+    el('link', { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' }),
+    meta('property', 'og:type', 'website'),
+    meta('property', 'og:site_name', c.name),
+    meta('property', 'og:url', page),
+    meta('property', 'og:title', c.pageTitle),
+    meta('property', 'og:description', c.summary),
+    meta('property', 'og:image', image),
+    meta('property', 'og:image:type', 'image/png'),
+    meta('property', 'og:image:width', String(OG_IMAGE.width)),
+    meta('property', 'og:image:height', String(OG_IMAGE.height)),
+    meta('property', 'og:image:alt', alt),
+    meta('name', 'twitter:card', 'summary_large_image'),
+    meta('name', 'twitter:title', c.pageTitle),
+    meta('name', 'twitter:description', c.summary),
+    meta('name', 'twitter:image', image),
+    meta('name', 'twitter:image:alt', alt),
+  ];
+}
+
+export function robotsTxt(url: string): string {
+  return `User-agent: *\nAllow: /\n\nSitemap: ${url}/sitemap.xml\n`;
+}
+
+// SITE_URL is checked against a strict pattern, so it needs no XML escaping.
+export function sitemapXml(url: string): string {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    `  <url><loc>${url}/</loc></url>`,
+    '</urlset>',
+    '',
+  ].join('\n');
+}
+
+export function renderPage(html: string, c: Content = content, url = siteUrl(false)): string {
   checkMarkers(c, '');
   let out = fill(
     html,
-    'description',
-    el('meta', { name: 'description', content: c.summary }).value,
+    'head',
+    renderHead(c, url)
+      .map((part) => part.value)
+      .join('\n    '),
   );
   out = fill(out, 'nav', renderNav(c).value);
   out = fill(
@@ -337,11 +396,26 @@ export function renderPage(html: string, c: Content = content): string {
 }
 
 export function renderContent(): Plugin {
+  // A real domain is required only for the production build (vite build in
+  // production mode). npm run build:local and the dev server allow the
+  // placeholder.
+  let url = siteUrl(false);
+  let building = false;
   return {
     name: 'render-content',
+    configResolved(config) {
+      building = config.command === 'build';
+      url = siteUrl(building && config.mode === 'production');
+    },
     transformIndexHtml: {
       order: 'pre',
-      handler: (html) => renderPage(html),
+      // Only the site's page. Tool pages (tools/images/) are left alone.
+      handler: (html, ctx) => (ctx.path === '/index.html' ? renderPage(html, content, url) : html),
+    },
+    generateBundle() {
+      if (!building) return;
+      this.emitFile({ type: 'asset', fileName: 'robots.txt', source: robotsTxt(url) });
+      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemapXml(url) });
     },
   };
 }

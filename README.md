@@ -1,6 +1,6 @@
 # ASCII seasons portfolio
 
-A one-page portfolio with a lakeside scene drawn live in ASCII characters behind the page. As you scroll, the season changes from spring to winter while the resume sections slide over the scene.
+A one-page portfolio with a night campsite drawn live in block characters behind the page. It opens on the visitor's real season, then changes to the next season on its own every minute or so, while the resume sections scroll over the scene.
 
 It is a static site built with Vite and plain TypeScript. No backend, no trackers, no third-party scripts.
 
@@ -17,8 +17,10 @@ Other commands:
 
 ```sh
 npm run lint          # ESLint, including rules that ban HTML-string APIs
-npm run build         # type check, then build to dist/
-npm run preview       # serve the built site
+npm run build         # type check, then build to dist/ (needs SITE_URL set)
+npm run build:local   # the same build, allowing the placeholder SITE_URL
+npm run preview       # serve the built site, with the live CSP
+npm run images        # remake public/og-image.png and the favicon PNGs
 npm run format        # format with Prettier
 npm run format:check  # check formatting without changing files
 ```
@@ -40,14 +42,32 @@ On a fresh Linux machine or Codespace, Chromium may also need system
 libraries (libatk, libgbm and others). Install them once with
 `sudo npx playwright install-deps chromium`.
 
-`test:e2e` starts its own servers on ports 4173 (production preview) and
-5174 (dev server), so those ports must be free.
+`test:e2e` starts its own servers on ports 4173 (the `build:local`
+preview, with the live CSP) and 5174 (dev server), so those ports must be
+free. `npm run images` uses port 5175.
 
 ## Dev season switch
 
 `npm run dev` shows a season switch in the top right (keys 0 to 4 and N).
 Below 700px wide it is hidden so phone previews look like production; press
 D to show or hide it. It is never part of the production build.
+
+## Site address
+
+The public address lives in one place, `SITE_URL` in `build/site.ts`. It is
+used for the canonical link, the link preview tags, `robots.txt` and
+`sitemap.xml`. Until the domain is chosen it is a placeholder, and
+`npm run build` stops with an error; use `npm run build:local` for local
+checks.
+
+## Images
+
+`public/og-image.png` (the link preview) is a still frame of the winter
+scene drawn by the site's own engine, with the name and title from
+`src/content.ts`. `public/favicon.svg` is drawn by hand; its PNG fallbacks
+are rendered from it. All of them come from `npm run images` (see
+`tools/images/`), which uses Playwright and the dev server. Run it after
+changing the scene, the content or the favicon, and commit the PNGs.
 
 ## Editing the resume text
 

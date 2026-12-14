@@ -17,13 +17,20 @@ import {
   COLS,
   FIRE_LEFT_COL,
   LANDSCAPE_FIT,
+  LAYOUT_OPTIONS,
   PORTRAIT_FIT,
   ROWS,
   drawCampsite,
   type Motion,
   type Wind,
 } from './scene/campsite';
-import { PHONE_PARTICLE_SHARE, SEASONS, SEASON_NAMES, type SeasonSettings } from './scene/seasons';
+import {
+  PHONE_PARTICLE_SHARE,
+  SEASONS,
+  SEASON_NAMES,
+  STILL_TIME,
+  type SeasonSettings,
+} from './scene/seasons';
 import { createSeasonClock, seasonFromDate } from './seasons/clock';
 import {
   SEASON_COUNT,
@@ -36,14 +43,13 @@ import type { SeasonSwitch } from './dev/season-switch';
 import { enhanceNavMenu } from './nav-menu';
 
 const NIGHT_SKY = hexToColor('#03050b');
-const LAYOUT_OPTIONS = { cellAspect: 1.7, maxCols: 400, maxRows: 220 };
 // Blend amounts this close to 0 or 1 draw just one season.
 const BLEND_EDGE = 0.001;
 // Longest time step for easing, so a paused tab resumes smoothly.
 const MAX_STEP = 0.1;
-// The moment shown as the still frame with reduced motion: the fire is
-// lit and the particles are spread across the sky.
-const STILL_TIME = 12;
+// Longest wait for an idle moment before the scene starts drawing.
+const START_IDLE_TIMEOUT = 2000;
+const START_FALLBACK_DELAY = 200;
 
 function seasonAt(index: number): SeasonSettings {
   return SEASONS[SEASON_NAMES[index % SEASON_COUNT] ?? 'spring'];
@@ -92,6 +98,8 @@ function startBackdrop(): void {
   let devSwitch: SeasonSwitch | null = null;
 
   let shown = false;
+  // False until the page has loaded and the scene starts drawing.
+  let running = false;
   let lastTime = 0;
   let lastElapsed = -1;
 
@@ -150,7 +158,16 @@ function startBackdrop(): void {
   // screens fit the fire, tent and trees. The grid then grows to fill the
   // screen. Only does work when the canvas size actually changed.
   function relayout(): void {
-    if (!painter.measure()) return;
+    if (!applyLayout()) return;
+    // Resizing clears the canvas, so draw a fresh frame straight away,
+    // even while paused, without moving the season on.
+    if (running) drawFrame(lastTime, 0);
+  }
+
+  // Works out the grid for the canvas size. Returns false when nothing
+  // changed. Cheap: no drawing.
+  function applyLayout(): boolean {
+    if (!painter.measure()) return false;
     const fit = painter.height > painter.width ? PORTRAIT_FIT : LANDSCAPE_FIT;
     const layout = computeLayout(painter.width, painter.height, fit, LAYOUT_OPTIONS);
     for (const g of grids) {
@@ -164,9 +181,7 @@ function startBackdrop(): void {
     const dpr = painter.width / Math.max(1, canvas.clientWidth);
     const fireLeft = (layout.offsetX + (FIRE_LEFT_COL + layout.originX) * layout.cellW) / dpr;
     document.documentElement.style.setProperty('--fire-left', `${Math.round(fireLeft)}px`);
-    // Resizing clears the canvas, so draw a fresh frame straight away,
-    // even while paused, without moving the season on.
-    drawFrame(lastTime, 0);
+    return true;
   }
 
   function markReady(): void {
@@ -197,6 +212,11 @@ function startBackdrop(): void {
   reducedMotion.addEventListener('change', () => {
     if (reducedMotion.matches === still) return;
     still = reducedMotion.matches;
+    // Not drawing yet: the start below picks up the new setting.
+    if (!running) {
+      if (still) lastTime = STILL_TIME;
+      return;
+    }
     if (still) {
       // Stop on the season showing now (the nearer one mid-blend).
       loop.stop();
@@ -245,14 +265,36 @@ function startBackdrop(): void {
   }
 
   // Lay out again when the canvas changes size or the pixel ratio changes
-  // (zoom, or moving to another screen).
+  // (zoom, or moving to another screen). The layout (and --fire-left for
+  // the intro panel) is set now, so the content never shifts.
   if (still) lastTime = STILL_TIME;
-  relayout();
+  applyLayout();
   new ResizeObserver(relayout).observe(canvas);
   watchPixelRatio(relayout);
 
-  if (still) drawStill();
-  else loop.start();
+  // The drawing waits until the page has loaded and the browser is idle,
+  // so it never competes with the content showing up. The canvas stays
+  // hidden until its first frame, then fades in as before.
+  afterLoadAndIdle(() => {
+    running = true;
+    if (still) drawStill();
+    else loop.start();
+  });
+}
+
+// Runs start once the page has loaded and the browser has a quiet moment
+// (at most START_IDLE_TIMEOUT ms later). Browsers without
+// requestIdleCallback wait a short fixed time instead.
+function afterLoadAndIdle(start: () => void): void {
+  const whenIdle = (): void => {
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(start, { timeout: START_IDLE_TIMEOUT });
+    } else {
+      setTimeout(start, START_FALLBACK_DELAY);
+    }
+  };
+  if (document.readyState === 'complete') whenIdle();
+  else window.addEventListener('load', whenIdle, { once: true });
 }
 
 // Calls back whenever devicePixelRatio changes. A media query only matches
